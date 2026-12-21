@@ -18,14 +18,25 @@ from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 
 from backend.models import (
+    BacktestResponse,
+    BacktestSection,
+    BurnProbEntry,
+    CalibrationBin,
     ChampionCount,
     ChampionStat,
+    CIRange,
     DataInfo,
     DraftTendencies,
     FearlessEffect,
     GameNumberShare,
+    MetricsSummary,
+    ModelBacktestResult,
     PlayerPool,
+    PoolHealthEntry,
     PoolsResponse,
+    Recommendation,
+    SimulateRequest,
+    SimulateResponse,
     TeamsResponse,
     TeamSummary,
 )
@@ -66,6 +77,25 @@ def _load_grid_data() -> None:
         _store["tendencies"] = pickle.load(f)
     with open(cache_dir / config.FEARLESS_PICKLE, "rb") as f:
         _store["fearless_effect"] = pickle.load(f)
+
+    # Phase 2: load model artefacts if available
+    backtest_path = cache_dir / config.BACKTEST_PICKLE
+    if backtest_path.exists():
+        with open(backtest_path, "rb") as f:
+            _store["backtest"] = pickle.load(f)
+
+    tuning_path = cache_dir / config.TUNING_PICKLE
+    if tuning_path.exists():
+        with open(tuning_path, "rb") as f:
+            _store["tuning"] = pickle.load(f)
+
+    # Load champion mapping for simulation
+    import json
+    champ_map_path = cache_dir / config.CHAMPION_MAP_JSON
+    if champ_map_path.exists():
+        with open(champ_map_path) as f:
+            data = json.load(f)
+            _store["grid_to_ddragon"] = data.get("champions", data)
 
 
 def _load_synthetic_data() -> None:
@@ -295,4 +325,132 @@ def get_data_info():
         total_series=len(series_ids),
         total_draft_actions=len(_store.get("drafts", [])),
         total_champions=len(_store.get("characters", [])),
+    )
+
+
+# ---------------------------------------------------------------------------
+# Phase 2 endpoints
+# ---------------------------------------------------------------------------
+
+@app.post("/simulate", response_model=SimulateResponse)
+def simulate_series_endpoint(req: SimulateRequest):
+    """Run a Monte Carlo series simulation between two teams."""
+    from ember_model.propensity import BanModel, EmberPropensityModel, build_champion_index
+    from ember_model.series_sim import simulate_series
+
+    blue_team = _find_team(req.blue_team_id)
+    red_team = _find_team(req.red_team_id)
+    if not blue_team:
+        raise HTTPException(404, f"Blue team {req.blue_team_id} not found")
+    if not red_team:
+        raise HTTPException(404, f"Red team {req.red_team_id} not found")
+
+    pools = _store.get("pools", {})
+    player_roles = {pid: p.get("role", "unknown") for pid, p in pools.items()}
+
+    # Get players for each team
+    blue_players = [
+        (pid, p.get("role", "unknown"))
+        for pid, p in pools.items()
+        if p["team_id"] == req.blue_team_id and p.get("role", "unknown") != "unknown"
+    ][:5]
+    red_players = [
+        (pid, p.get("role", "unknown"))
+        for pid, p in pools.items()
+        if p["team_id"] == req.red_team_id and p.get("role", "unknown") != "unknown"
+    ][:5]
+
+    if len(blue_players) < 5 or len(red_players) < 5:
+        raise HTTPException(400, "Both teams need at least 5 players with known roles")
+
+    champion_index = build_champion_index(_store["rosters"], _store["games"])
+    grid_to_ddragon = _store.get("grid_to_ddragon", {})
+
+    # Get tuned params
+    tuning = _store.get("tuning", {})
+    hl = tuning.get("best_half_life", 90)
+    alpha = tuning.get("best_alpha", 5.0)
+
+    # Fit models
+    model = EmberPropensityModel(half_life=hl, alpha=alpha)
+    model.fit(_store["rosters"], _store["games"], player_roles, champion_index=champion_index)
+
+    ban_model = BanModel()
+    ban_model.fit(_store["drafts"], _store["games"], champion_index)
+
+    # Convert locked_games format
+    locked = {}
+    for gn_str, actions in req.locked_games.items():
+        gn = int(gn_str)
+        locked[gn] = {int(seq): (a[0], a[1]) for seq, a in actions.items()}
+
+    result = simulate_series(
+        model, model, blue_players, red_players,
+        champion_index, grid_to_ddragon,
+        n_sims=min(req.n_sims, 10000),
+        best_of=req.best_of,
+        seed=req.seed,
+        ban_model=ban_model,
+        blue_team_id=req.blue_team_id,
+        red_team_id=req.red_team_id,
+        locked_games=locked,
+        pre_burned=set(req.pre_burned),
+    )
+
+    return SimulateResponse(
+        n_sims=result["n_sims"],
+        best_of=result["best_of"],
+        seed=result["seed"],
+        elapsed_s=result["elapsed_s"],
+        burn_probs={
+            g: [BurnProbEntry(champion=c, probability=p) for c, p in entries]
+            for g, entries in result["burn_probs"].items()
+        },
+        pool_health={
+            g: {pid: PoolHealthEntry(**data) for pid, data in players.items()}
+            for g, players in result["pool_health"].items()
+        },
+        recommendations=[Recommendation(**r) for r in result["recommendations"]],
+        role_fallbacks=result["role_fallbacks"],
+        role_fallback_rate=result["role_fallback_rate"],
+    )
+
+
+@app.get("/backtest", response_model=BacktestResponse)
+def get_backtest():
+    """Get pre-computed backtest results."""
+    bt = _store.get("backtest")
+    if not bt:
+        raise HTTPException(404, "Backtest not computed. Run `python -m ember_model --backtest` first.")
+
+    def _section(data: dict) -> BacktestSection:
+        results = {}
+        for name, model_data in data["results"].items():
+            results[name] = ModelBacktestResult(
+                overall=MetricsSummary(**model_data["overall"]),
+                by_game_number={
+                    int(gn): MetricsSummary(**metrics)
+                    for gn, metrics in model_data["by_game_number"].items()
+                },
+                calibration=[CalibrationBin(**b) for b in model_data["calibration"]],
+                ci_95=CIRange(**model_data["ci_95"]),
+            )
+        return BacktestSection(
+            type=data["type"],
+            results=results,
+            elapsed_s=data["elapsed_s"],
+            params=data["params"],
+            split_date=data.get("split_date"),
+            train_games=data.get("train_games"),
+            test_games=data.get("test_games"),
+            test_player_games=data.get("test_player_games"),
+            start_date=data.get("start_date"),
+            total_series=data.get("total_series"),
+            total_refits=data.get("total_refits"),
+            total_player_games=data.get("total_player_games"),
+        )
+
+    return BacktestResponse(
+        holdout=_section(bt["holdout"]),
+        walk_forward=_section(bt["walk_forward"]),
     )

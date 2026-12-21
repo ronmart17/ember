@@ -47,6 +47,21 @@ FEARLESS_PICKLE = "fearless_effect.pkl"
 FINGERPRINT_FILE = "fingerprint.json"
 CHAMPION_MAP_JSON = "champion_map.json"
 
+# Phase 2 — model artefacts
+PROPENSITY_PICKLE = "propensity_model.pkl"
+BACKTEST_PICKLE = "backtest_results.pkl"
+TUNING_PICKLE = "tuning_results.pkl"
+
+# ---------------------------------------------------------------------------
+# Model defaults
+# ---------------------------------------------------------------------------
+DEFAULT_HALF_LIFE_DAYS = 90
+DEFAULT_DIRICHLET_ALPHA = 5.0
+TRAIN_TEST_SPLIT_DATE = "2026-03-01T00:00:00Z"
+
+# Roles (canonical order)
+ROLES = ["top", "jungle", "mid", "bot", "support"]
+
 
 def ensure_cache_dir() -> Path:
     """Create the cache directory if it doesn't exist and return it."""

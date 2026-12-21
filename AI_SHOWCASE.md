@@ -43,7 +43,43 @@
   - Cache build: 22.7s; all 42 tests pass; ruff clean
 - **Time saved / impact:** Agent wrote 17 files (~1,800 lines) in one session, including the tricky draft parsing with the GRID gotcha, Fearless-valid synthetic data generation, and a complete API layer. Manual estimate: 6–10 hours.
 
+### 2026-12-21 — Phase 2: Model
+- **Agent / model:** Claude Agent (Opus 4.6, 1M context) via Claude Code
+- **Task given:** Build champion propensity model with recency weighting + Dirichlet smoothing, tune hyperparameters, draft simulator with official tournament order, vectorized Monte Carlo series simulator (target <3s for 5000 Bo5), Save/Burn/Ban recommendations, and backtest (holdout + walk-forward) with two baselines and 95% bootstrap CIs.
+- **What the agent produced:**
+  - `ember_model/propensity.py` — Ember model (recency-weighted + Dirichlet), GlobalPopularity baseline, PlayerMostPlayed baseline, side-aware BanModel
+  - `ember_model/tuning.py` — grid search over half_life x alpha on chronological validation split
+  - `ember_model/draft_sim.py` — full 20-step draft simulator with official order, Fearless, role constraints
+  - `ember_model/series_sim.py` — vectorized Monte Carlo (batched numpy operations across all N sims), recommendations with plain-language reasons
+  - `ember_model/backtest.py` — holdout + walk-forward (refit every 2 weeks), top-1/3/5 hit rates, log-loss, calibration, bootstrap CI by series, results split by game number
+  - `ember_model/__main__.py` — CLI for tuning, backtest, timing benchmark
+  - Updated `backend/` with `POST /simulate` and `GET /backtest` endpoints, 15 new Pydantic models
+  - 30 new unit tests (propensity math, draft constraints, determinism, metric calculations)
+- **What the human corrected or decided:**
+  - Required walk-forward evaluation (not just holdout) with refit every 2 weeks
+  - Required 95% bootstrap CIs resampled by series, not by player-game
+  - Required results split by game number (G1..G5) for the Fearless story
+  - Required side-aware ban model (blue/red) with sample-size fallback
+  - Required role fallback counting and reporting
+  - Required all random processes seeded and reproducible
+- **Key results:**
+  - Best tuned params: half_life=30 days, alpha=20.0 (1.4s tuning)
+  - Holdout backtest (train<2026-03-01, test=298 games, 2980 player-games):
+    - Ember: Top-1 9.9% [8.9-10.9], Top-5 43.3% [41.9-44.8], LogLoss 3.609
+    - Global popularity: Top-1 2.7%, Top-5 8.8%, LogLoss 4.821
+    - Player most-played: Top-1 8.5%, Top-5 37.0%, LogLoss 6.867
+  - Walk-forward (355 series from 2025-07-01, 20 refits, 8850 player-games):
+    - Ember: Top-1 13.4% [12.8-14.0], Top-5 52.5% [51.5-53.6], LogLoss 3.099
+    - Global popularity: Top-1 2.8%, Top-5 11.2%, LogLoss 4.594
+    - Player most-played: Top-1 10.7%, Top-5 43.3%, LogLoss 5.675
+  - By game number (walk-forward Ember Top-5): G1 61.4%, G2 53.7%, G3 41.0%, G4 33.2%, G5 22.6% — clear Fearless decay visible
+  - Simulation timing: 5000 Bo5 in 0.84s (target was <3s) — 21x speedup from vectorization
+  - 72 tests pass, ruff clean
+
 ## Lessons learned
 - The GRID draft-order gotcha (events arrive before `series-started-game`) is the single hardest data engineering detail — having it documented in CLAUDE.md and in the reference scripts saved multiple debugging cycles.
 - Synthetic data that respects Fearless constraints is non-trivial: need to track burned champions across games within a series, ensure champion pools don't exhaust, and generate realistic frequency distributions.
 - Fingerprint-based cache invalidation prevents silent stale-data bugs when the GRID data repo is updated.
+- Vectorization is the difference between 18s and 0.84s for 5000 Bo5 simulations. The key insight: batch all N simulations at each draft step using numpy broadcasting + cumulative-distribution sampling, instead of looping over individual sims.
+- Walk-forward evaluation gives higher hit rates than holdout (13.4% vs 9.9% Top-1) because the model always trains on more data for later series. It's also a more honest evaluation since the holdout only tests on 2026 Spring/Summer data.
+- Short half-life (30 days) won tuning — in competitive LoL, champion pools shift fast between patches. The high alpha (20.0) means heavy role-prior smoothing, which prevents the model from over-concentrating on a player's recent picks.
