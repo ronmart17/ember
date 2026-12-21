@@ -34,7 +34,8 @@ def compute_player_pools(
             "unique_champions": int,
             "comfort_count": int,  # champions with >= 3 games
             "champions": [
-                {"champion": str, "champion_id": str, "games": int, "wins": int, "win_rate": float},
+                {"champion": str, "champion_id": str, "games": int, "wins": int,
+                 "win_rate": float, "last_played": str},
                 ...
             ]
         }}
@@ -66,7 +67,7 @@ def compute_player_pools(
                 "player_name": r["player_name"],
                 "team_id": r["team_id"],
                 "team_name": r["team_name"],
-                "_champ_stats": defaultdict(lambda: {"games": 0, "wins": 0, "champion_id": ""}),
+                "_champ_stats": defaultdict(lambda: {"games": 0, "wins": 0, "champion_id": "", "last_played": ""}),
             }
 
         champ = r["character_name"]
@@ -74,6 +75,7 @@ def compute_player_pools(
         stats = player_data[pid]["_champ_stats"][champ]
         stats["games"] += 1
         stats["champion_id"] = champ_id
+        stats["last_played"] = max(stats["last_played"], started)
         won = game.get("winner_team_id") == r["team_id"]
         if won:
             stats["wins"] += 1
@@ -94,6 +96,7 @@ def compute_player_pools(
                 "games": s["games"],
                 "wins": s["wins"],
                 "win_rate": round(s["wins"] / s["games"], 3) if s["games"] else 0.0,
+                "last_played": s["last_played"],
             })
 
         total = sum(c["games"] for c in champ_list)
@@ -111,6 +114,57 @@ def compute_player_pools(
         }
 
     return result
+
+
+# ---------------------------------------------------------------------------
+# Latest series and lineup
+# ---------------------------------------------------------------------------
+
+def find_latest_series(rosters: list[dict], games: dict[str, dict], team_id: str) -> dict[str, Any] | None:
+    """Describe a team's most recent series and the lineup of its last game.
+
+    Returns None if the team has no games, otherwise:
+        {
+            "series_id": str,
+            "date": str,  # start of the last game
+            "opponent_name": str,
+            "games": int,
+            "lineup": [player_id, ...],  # active players in the last game
+            "picks": {player_id: [{"champion": str, "game_number": int}, ...]},
+        }
+    """
+    rows = [r for r in rosters if r["team_id"] == team_id and r["game_id"] in games]
+    if not rows:
+        return None
+
+    last_game = max((games[r["game_id"]] for r in rows), key=lambda g: g["started_at"])
+    series_id = last_game["series_id"]
+    lineup: list[str] = []
+    picks: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    game_ids: set[str] = set()
+    for r in rows:
+        game = games[r["game_id"]]
+        if game["series_id"] != series_id:
+            continue
+        game_ids.add(game["game_id"])
+        if r["character_name"]:
+            picks[r["player_id"]].append(
+                {"champion": r["character_name"], "game_number": int(game["game_number"])}
+            )
+        if game is last_game and r.get("participation_status", "active") == "active":
+            lineup.append(r["player_id"])
+
+    for player_picks in picks.values():
+        player_picks.sort(key=lambda p: p["game_number"])
+    opponent = "team2_name" if last_game["team1_id"] == team_id else "team1_name"
+    return {
+        "series_id": series_id,
+        "date": last_game["started_at"],
+        "opponent_name": last_game[opponent],
+        "games": len(game_ids),
+        "lineup": lineup,
+        "picks": dict(picks),
+    }
 
 
 # ---------------------------------------------------------------------------

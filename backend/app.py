@@ -11,10 +11,10 @@ import logging
 import os
 import pickle
 from contextlib import asynccontextmanager
-from typing import Any
+from typing import Annotated, Any
 
 import pandas as pd
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import APIRouter, FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 
 from backend.models import (
@@ -23,25 +23,41 @@ from backend.models import (
     BurnProbEntry,
     CalibrationBin,
     ChampionCount,
+    ChampionMapping,
+    ChampionPrediction,
+    ChampionsResponse,
     ChampionStat,
     CIRange,
     DataInfo,
     DraftTendencies,
     FearlessEffect,
     GameNumberShare,
+    LatestSeries,
     MetricsSummary,
     ModelBacktestResult,
+    ModelQuality,
     PlayerPool,
+    PlayerPrediction,
     PoolHealthEntry,
     PoolsResponse,
+    PredictionsResponse,
+    RecentPick,
     Recommendation,
     SimulateRequest,
     SimulateResponse,
     TeamsResponse,
     TeamSummary,
 )
+from ember_data import champions as champion_data
 from ember_data import config
-from ember_data.pools import compute_fearless_effect, compute_player_pools, compute_team_tendencies
+from ember_data.pools import (
+    compute_fearless_effect,
+    compute_player_pools,
+    compute_team_tendencies,
+    find_latest_series,
+)
+from ember_model.backtest import mask_proba
+from ember_model.propensity import EmberPropensityModel, build_champion_index
 
 logger = logging.getLogger(__name__)
 
@@ -72,7 +88,12 @@ def _load_grid_data() -> None:
     _store["drafts"] = pd.read_parquet(cache_dir / config.DRAFTS_PARQUET).to_dict("records")
 
     with open(cache_dir / config.POOLS_PICKLE, "rb") as f:
-        _store["pools"] = pickle.load(f)
+        roles = {pid: p.get("role", "unknown") for pid, p in pickle.load(f).items()}
+    # Pools are cheap (~15 ms), so recompute them: caches built by an older version
+    # would otherwise serve pools without the newer fields.
+    _store["pools"] = compute_player_pools(_store["rosters"], _store["games"])
+    for pid, pool in _store["pools"].items():
+        pool["role"] = roles.get(pid, "unknown")
     with open(cache_dir / config.TENDENCIES_PICKLE, "rb") as f:
         _store["tendencies"] = pickle.load(f)
     with open(cache_dir / config.FEARLESS_PICKLE, "rb") as f:
@@ -89,14 +110,6 @@ def _load_grid_data() -> None:
         with open(tuning_path, "rb") as f:
             _store["tuning"] = pickle.load(f)
 
-    # Load champion mapping for simulation
-    import json
-    champ_map_path = cache_dir / config.CHAMPION_MAP_JSON
-    if champ_map_path.exists():
-        with open(champ_map_path) as f:
-            data = json.load(f)
-            _store["grid_to_ddragon"] = data.get("champions", data)
-
 
 def _load_synthetic_data() -> None:
     """Load synthetic demo data."""
@@ -105,6 +118,44 @@ def _load_synthetic_data() -> None:
     data = generate_synthetic_data()
     _store["source"] = "synthetic"
     _store.update(data)
+
+
+def _prepare_model() -> None:
+    """Derive what every screen needs: champion keys, current lineups, fitted model."""
+    rosters, games, pools = _store["rosters"], _store["games"], _store["pools"]
+    champion_index = build_champion_index(rosters, games)
+    _store["champion_index"] = champion_index
+
+    # Cover picks, bans (some champions are only ever banned) and the rest of the catalog
+    catalog = champion_data.load_champion_catalog()
+    _store["champion_catalog"] = catalog
+    names = set(champion_index) | {d["champion"] for d in _store["drafts"]} | set(catalog["champions"])
+    _store["champion_names"] = sorted(names - {""})
+    mapping, _unmapped = champion_data.build_grid_to_ddragon_map(names - {""})
+    _store["grid_to_ddragon"] = mapping
+
+    _store["latest_series"] = {}
+    for team in _store["teams"]:
+        tid = team["team_id"]
+        latest = find_latest_series(rosters, games, tid)
+        if latest is None:
+            continue
+        # Drop players who have since moved to another team
+        latest["lineup"] = [pid for pid in latest["lineup"] if pools[pid]["team_id"] == tid]
+        _store["latest_series"][tid] = latest
+        lineup_champions = {
+            pid: {c["champion"]: c["games"] for c in pools[pid]["champions"]} for pid in latest["lineup"]
+        }
+        for pid, role in champion_data.resolve_lineup_roles(lineup_champions).items():
+            pools[pid]["role"] = role
+
+    tuning = _store.get("tuning", {})
+    model = EmberPropensityModel(
+        half_life=tuning.get("best_half_life", config.DEFAULT_HALF_LIFE_DAYS),
+        alpha=tuning.get("best_alpha", config.DEFAULT_DIRICHLET_ALPHA),
+    )
+    player_roles = {pid: p.get("role", "unknown") for pid, p in pools.items()}
+    _store["model"] = model.fit(rosters, games, player_roles, champion_index=champion_index)
 
 
 @asynccontextmanager
@@ -117,6 +168,7 @@ async def lifespan(app: FastAPI):
     else:
         logger.info("Loading GRID cache data...")
         _load_grid_data()
+    _prepare_model()
 
     games = _store["games"]
     teams = _store["teams"]
@@ -146,6 +198,8 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+router = APIRouter(prefix="/api")
+
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -156,6 +210,25 @@ def _find_team(team_id: str) -> dict | None:
         if t["team_id"] == team_id:
             return t
     return None
+
+
+def _simulation_lineup(team_id: str) -> list[tuple[str, str]]:
+    """The team's current five as (player_id, role); else any five players with a known role."""
+    pools = _store["pools"]
+    lineup = _store["latest_series"].get(team_id, {}).get("lineup", [])
+    if len(lineup) == 5:
+        return [(pid, pools[pid]["role"]) for pid in lineup]
+    return [
+        (pid, p["role"]) for pid, p in pools.items()
+        if p["team_id"] == team_id and p.get("role", "unknown") != "unknown"
+    ][:5]
+
+
+def _end_of_day(date_to: str | None) -> str | None:
+    """Make a bare ``YYYY-MM-DD`` upper bound include that whole day."""
+    if date_to and len(date_to) == len("YYYY-MM-DD"):
+        return f"{date_to}T23:59:59.999Z"
+    return date_to
 
 
 def _team_ids_for(team_id: str) -> set[str]:
@@ -173,15 +246,15 @@ def _filter_pools_for_team(
     tids = _team_ids_for(team_id)
 
     if date_from or date_to:
-        # Recompute from raw data with date filter
-        rosters = [r for r in _store["rosters"] if r["team_id"] in tids]
-        pools = compute_player_pools(rosters, _store["games"], date_from=date_from, date_to=date_to)
+        # Recompute from raw data with date filter. Whole careers are kept, as in the
+        # unfiltered pools: a player belongs to their latest team inside the window.
+        pools = compute_player_pools(_store["rosters"], _store["games"], date_from=date_from, date_to=date_to)
         # Merge in roles from pre-computed pools
         precomputed = _store.get("pools", {})
         for pid, pool in pools.items():
             if pid in precomputed:
                 pool["role"] = precomputed[pid].get("role", "unknown")
-        return list(pools.values())
+        return [p for p in pools.values() if p["team_id"] in tids]
 
     # Use pre-computed pools
     precomputed = _store.get("pools", {})
@@ -192,9 +265,10 @@ def _filter_pools_for_team(
 # Endpoints
 # ---------------------------------------------------------------------------
 
-@app.get("/teams", response_model=TeamsResponse)
+@router.get("/teams", response_model=TeamsResponse)
 def get_teams():
-    """List all teams."""
+    """List teams that have at least one player to scout."""
+    rostered = {p["team_id"] for p in _store["pools"].values()}
     teams = [
         TeamSummary(
             team_id=t["team_id"],
@@ -206,11 +280,12 @@ def get_teams():
             last_seen=t.get("last_seen", ""),
         )
         for t in _store["teams"]
+        if t["team_id"] in rostered
     ]
     return TeamsResponse(teams=teams, count=len(teams))
 
 
-@app.get("/teams/{team_id}/pools", response_model=PoolsResponse)
+@router.get("/teams/{team_id}/pools", response_model=PoolsResponse)
 def get_team_pools(
     team_id: str,
     date_from: str | None = Query(None, description="ISO date lower bound (inclusive)"),
@@ -221,23 +296,32 @@ def get_team_pools(
     if not team:
         raise HTTPException(404, f"Team {team_id} not found")
 
-    pools = _filter_pools_for_team(team_id, date_from=date_from, date_to=date_to)
-    if not pools:
-        raise HTTPException(404, f"No pool data for team {team_id}")
+    # An empty list is a valid answer: the team has no games in this window.
+    pools = _filter_pools_for_team(team_id, date_from=date_from, date_to=_end_of_day(date_to))
+    lineup = set(_store["latest_series"].get(team_id, {}).get("lineup", []))
+    role_order = {role: i for i, role in enumerate(config.ROLES)}
 
     players = [
         PlayerPool(
             player_id=p["player_id"],
-            player_name=p["player_name"],
+            player_name=p["player_name"].strip(),
             team_id=p["team_id"],
             team_name=p["team_name"],
             role=p.get("role", "unknown"),
+            in_lineup=p["player_id"] in lineup,
             total_games=p["total_games"],
             unique_champions=p["unique_champions"],
             comfort_count=p["comfort_count"],
             champions=[ChampionStat(**c) for c in p["champions"]],
         )
-        for p in sorted(pools, key=lambda x: -x["total_games"])
+        for p in sorted(
+            pools,
+            key=lambda x: (
+                x["player_id"] not in lineup,
+                role_order.get(x.get("role", "unknown"), len(role_order)),
+                -x["total_games"],
+            ),
+        )
     ]
 
     total = sum(p.total_games for p in players)
@@ -249,7 +333,57 @@ def get_team_pools(
     )
 
 
-@app.get("/teams/{team_id}/draft-tendencies", response_model=DraftTendencies)
+@router.get("/teams/{team_id}/predictions", response_model=PredictionsResponse)
+def get_team_predictions(
+    team_id: str,
+    burned: Annotated[
+        list[str] | None, Query(description="Champions already played in this series, by either team"),
+    ] = None,
+    top_k: Annotated[int, Query(ge=1, le=20)] = 5,
+):
+    """Most likely next-game picks per player, never proposing a burned champion."""
+    if not _find_team(team_id):
+        raise HTTPException(404, f"Team {team_id} not found")
+
+    burned = sorted(set(burned or []))
+    model: EmberPropensityModel = _store["model"]
+    index_of = {c: i for i, c in enumerate(_store["champion_index"])}
+    unknown = [c for c in burned if c not in _store["champion_names"]]
+    if unknown:
+        raise HTTPException(422, f"Unknown champions: {', '.join(unknown)}")
+    burned_idx = {index_of[c] for c in burned if c in index_of}  # the rest were never picked
+
+    latest = _store["latest_series"].get(team_id)
+    players = []
+    for pool in _filter_pools_for_team(team_id):
+        pid = pool["player_id"]
+        proba = mask_proba(model.predict_proba(pid), burned_idx)
+        top = proba.argsort()[::-1][:top_k]
+        players.append(PlayerPrediction(
+            player_id=pid,
+            total_games=pool["total_games"],
+            effective_games=round(model.effective_games(pid), 1),
+            predictions=[
+                ChampionPrediction(champion=model.champion_index[i], probability=float(proba[i]))
+                for i in top if proba[i] > 0
+            ],
+            last_series_picks=[RecentPick(**p) for p in latest["picks"].get(pid, [])] if latest else [],
+        ))
+
+    return PredictionsResponse(
+        team_id=team_id,
+        mode="series_aware",
+        burned=burned,
+        half_life_days=model.half_life,
+        alpha=model.alpha,
+        latest_series=LatestSeries(
+            date=latest["date"], opponent_name=latest["opponent_name"], games=latest["games"],
+        ) if latest else None,
+        players=players,
+    )
+
+
+@router.get("/teams/{team_id}/draft-tendencies", response_model=DraftTendencies)
 def get_draft_tendencies(
     team_id: str,
     date_from: str | None = Query(None, description="ISO date lower bound (inclusive)"),
@@ -266,7 +400,7 @@ def get_draft_tendencies(
         # Recompute with date filter
         tend = compute_team_tendencies(
             _store["drafts"], _store["games"], tids,
-            date_from=date_from, date_to=date_to,
+            date_from=date_from, date_to=_end_of_day(date_to),
         )
     else:
         tend = _store.get("tendencies", {}).get(team_id)
@@ -288,7 +422,7 @@ def get_draft_tendencies(
     )
 
 
-@app.get("/meta/fearless-effect", response_model=FearlessEffect)
+@router.get("/meta/fearless-effect", response_model=FearlessEffect)
 def get_fearless_effect(
     date_from: str | None = Query(None, description="ISO date lower bound (inclusive)"),
     date_to: str | None = Query(None, description="ISO date upper bound (inclusive)"),
@@ -297,7 +431,7 @@ def get_fearless_effect(
     if date_from or date_to:
         fearless = compute_fearless_effect(
             _store["drafts"], _store["games"],
-            date_from=date_from, date_to=date_to,
+            date_from=date_from, date_to=_end_of_day(date_to),
         )
     else:
         fearless = _store["fearless_effect"]
@@ -312,7 +446,7 @@ def get_fearless_effect(
     )
 
 
-@app.get("/meta/info", response_model=DataInfo)
+@router.get("/meta/info", response_model=DataInfo)
 def get_data_info():
     """Get metadata about the loaded dataset."""
     games = _store["games"]
@@ -325,6 +459,29 @@ def get_data_info():
         total_series=len(series_ids),
         total_draft_actions=len(_store.get("drafts", [])),
         total_champions=len(_store.get("characters", [])),
+        first_game=min(g["started_at"] for g in games.values()),
+        last_game=max(g["started_at"] for g in games.values()),
+    )
+
+
+@router.get("/meta/model-quality", response_model=ModelQuality)
+def get_model_quality():
+    """Headline walk-forward accuracy next to the best baseline, both series-aware."""
+    bt = _store.get("backtest")
+    if not bt:
+        return ModelQuality(available=False)
+    section = bt["walk_forward"]
+    ember = section["results"]["ember__series_aware"]
+    baseline = section["results"]["player_most_played__series_aware"]
+    return ModelQuality(
+        available=True,
+        ember_top5=ember["overall"]["top5"],
+        ember_top5_ci=list(ember["ci_95"]["top5"]),
+        baseline_top5=baseline["overall"]["top5"],
+        baseline_top5_ci=list(baseline["ci_95"]["top5"]),
+        n=ember["overall"]["n"],
+        series=section["total_series"],
+        start_date=section["start_date"],
     )
 
 
@@ -332,10 +489,10 @@ def get_data_info():
 # Phase 2 endpoints
 # ---------------------------------------------------------------------------
 
-@app.post("/simulate", response_model=SimulateResponse)
+@router.post("/simulate", response_model=SimulateResponse)
 def simulate_series_endpoint(req: SimulateRequest):
     """Run a Monte Carlo series simulation between two teams."""
-    from ember_model.propensity import BanModel, EmberPropensityModel, build_champion_index
+    from ember_model.propensity import BanModel
     from ember_model.series_sim import simulate_series
 
     blue_team = _find_team(req.blue_team_id)
@@ -345,35 +502,14 @@ def simulate_series_endpoint(req: SimulateRequest):
     if not red_team:
         raise HTTPException(404, f"Red team {req.red_team_id} not found")
 
-    pools = _store.get("pools", {})
-    player_roles = {pid: p.get("role", "unknown") for pid, p in pools.items()}
-
-    # Get players for each team
-    blue_players = [
-        (pid, p.get("role", "unknown"))
-        for pid, p in pools.items()
-        if p["team_id"] == req.blue_team_id and p.get("role", "unknown") != "unknown"
-    ][:5]
-    red_players = [
-        (pid, p.get("role", "unknown"))
-        for pid, p in pools.items()
-        if p["team_id"] == req.red_team_id and p.get("role", "unknown") != "unknown"
-    ][:5]
-
+    blue_players = _simulation_lineup(req.blue_team_id)
+    red_players = _simulation_lineup(req.red_team_id)
     if len(blue_players) < 5 or len(red_players) < 5:
         raise HTTPException(400, "Both teams need at least 5 players with known roles")
 
-    champion_index = build_champion_index(_store["rosters"], _store["games"])
-    grid_to_ddragon = _store.get("grid_to_ddragon", {})
-
-    # Get tuned params
-    tuning = _store.get("tuning", {})
-    hl = tuning.get("best_half_life", 90)
-    alpha = tuning.get("best_alpha", 5.0)
-
-    # Fit models
-    model = EmberPropensityModel(half_life=hl, alpha=alpha)
-    model.fit(_store["rosters"], _store["games"], player_roles, champion_index=champion_index)
+    champion_index = _store["champion_index"]
+    grid_to_ddragon = _store["grid_to_ddragon"]
+    model = _store["model"]
 
     ban_model = BanModel()
     ban_model.fit(_store["drafts"], _store["games"], champion_index)
@@ -416,7 +552,7 @@ def simulate_series_endpoint(req: SimulateRequest):
     )
 
 
-@app.get("/backtest", response_model=BacktestResponse)
+@router.get("/backtest", response_model=BacktestResponse)
 def get_backtest():
     """Get pre-computed backtest results."""
     bt = _store.get("backtest")
@@ -454,3 +590,21 @@ def get_backtest():
         holdout=_section(bt["holdout"]),
         walk_forward=_section(bt["walk_forward"]),
     )
+
+
+@router.get("/champions", response_model=ChampionsResponse)
+def get_champions():
+    """Champion name -> Data Dragon key and class tags. Clients must not derive keys from names."""
+    catalog = _store["champion_catalog"]
+    return ChampionsResponse(
+        version=catalog["version"],
+        champions=[
+            ChampionMapping(name=name, ddragon_key=key, tags=catalog["tags"].get(key, []))
+            for name in _store["champion_names"]
+            for key in [_store["grid_to_ddragon"].get(name)]
+        ],
+    )
+
+
+# Register router
+app.include_router(router)

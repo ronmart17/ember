@@ -33,6 +33,7 @@ class ChampionStat(BaseModel):
     games: int
     wins: int
     win_rate: float
+    last_played: str = ""
 
 
 class PlayerPool(BaseModel):
@@ -41,6 +42,7 @@ class PlayerPool(BaseModel):
     team_id: str
     team_name: str
     role: str = "unknown"
+    in_lineup: bool = False  # played the team's most recent game
     total_games: int
     unique_champions: int
     comfort_count: int
@@ -52,6 +54,44 @@ class PoolsResponse(BaseModel):
     team_name: str
     players: list[PlayerPool]
     total_team_games: int
+
+
+# ---------------------------------------------------------------------------
+# Next-game predictions
+# ---------------------------------------------------------------------------
+
+class ChampionPrediction(BaseModel):
+    champion: str
+    probability: float
+
+
+class RecentPick(BaseModel):
+    champion: str
+    game_number: int
+
+
+class PlayerPrediction(BaseModel):
+    player_id: str
+    total_games: int
+    effective_games: float  # recency-weighted sample behind the prediction
+    predictions: list[ChampionPrediction]
+    last_series_picks: list[RecentPick]
+
+
+class LatestSeries(BaseModel):
+    date: str
+    opponent_name: str
+    games: int
+
+
+class PredictionsResponse(BaseModel):
+    team_id: str
+    mode: str  # "series_aware"
+    burned: list[str]
+    half_life_days: float
+    alpha: float
+    latest_series: LatestSeries | None
+    players: list[PlayerPrediction]
 
 
 # ---------------------------------------------------------------------------
@@ -93,6 +133,17 @@ class FearlessEffect(BaseModel):
 # Meta
 # ---------------------------------------------------------------------------
 
+class ChampionMapping(BaseModel):
+    name: str
+    ddragon_key: str | None  # None: no icon known, show initials
+    tags: list[str] = []
+
+
+class ChampionsResponse(BaseModel):
+    version: str
+    champions: list[ChampionMapping]
+
+
 class DataInfo(BaseModel):
     source: str  # "grid" or "synthetic"
     total_teams: int
@@ -101,6 +152,23 @@ class DataInfo(BaseModel):
     total_series: int
     total_draft_actions: int
     total_champions: int
+    first_game: str
+    last_game: str
+
+
+class ModelQuality(BaseModel):
+    """Headline accuracy, Ember vs the strongest baseline under identical masking."""
+
+    available: bool
+    mode: str = "series_aware"
+    baseline_name: str = "player_most_played"
+    ember_top5: float | None = None
+    ember_top5_ci: list[float] | None = None
+    baseline_top5: float | None = None
+    baseline_top5_ci: list[float] | None = None
+    n: int = 0
+    series: int = 0
+    start_date: str | None = None
 
 
 # ---------------------------------------------------------------------------

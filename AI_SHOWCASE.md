@@ -103,7 +103,29 @@
 - **What the human identified:** The gap was the single most critical model flaw — it inflated the difficulty of late-game prediction by including champions that couldn't legally be picked.
 - **Impact:** The model now honestly reflects what it knows given the game state. Series-aware is the new default for all API responses and the simulator.
 
+### 2026-12-21 — Phase 3: Frontend core
+- **Agent / model:** Claude Agent via Claude Code. Started with Opus 4.6, which ran out of quota halfway through the scouting components; finished in a new session with Opus 5.6, which recovered the approved plan and the human's changes from the first session.
+- **Task given:** React frontend with Series Setup, Scouting Report and Our Pool on the real API, following the design system in `CLAUDE.md`.
+- **What the agent produced:**
+  - `frontend/`: Vite, React, TypeScript, Tailwind v4 tokens, shadcn-style components on Radix, Framer Motion, Recharts. Skeleton, empty and error states on every data view; tooltips with the sample size behind each number
+  - Scouting Report and Our Pool: one card per player of the current lineup with pool depth, next game prediction (top 5), comfort champions, signature and recently burned markers; draft habits and Fearless spend curve
+  - "Burned this series" bar: add the champions already played and every prediction drops them and re-ranks
+  - API: all routes under `/api`; new `/api/champions`, `/api/teams/{id}/predictions`, `/api/meta/model-quality`
+  - `scripts/dev.ps1` starts API, frontend and browser together; picks another API port when 8000 is taken
+  - 17 new backend tests, 5 frontend unit tests, Playwright smoke test at 1440x900 and 1280x800 that fails on any console error or horizontal overflow
+- **What the human corrected or decided:**
+  - Data Dragon keys come from the API and are never derived from names (Wukong is `MonkeyKing`, LeBlanc is `Leblanc`). All 173 icon URLs were checked
+  - Asked for the next game prediction, the accuracy badge and visible but disabled "Coming soon" screens
+- **What the agent found and fixed along the way:**
+  - The badge was specified as "62.5% vs 43% baseline", but 43.3% is the baseline *without* Fearless masking. The like-for-like figure is **62.5% vs 50.1%** (n=8,850), and that is what the UI shows
+  - Cards for Cloud9 would have led with Zven and APA (most games) instead of Tactical and Loki, who played the last series. Lineups now come from each team's latest game, and `/api/simulate` uses them too
+  - `.gitignore` had a Python `lib/` rule that silently excluded `frontend/src/lib/`
+  - `dev.ps1` did not run on Windows PowerShell 5.1, and a "to" date left out the games of that day
+  - Demo teams reported games as series
+
 ## Lessons learned
+- Compare models under identical conditions, including in the marketing line: a masked model against an unmasked baseline looks 7 points better than it is.
+- An interrupted agent session is recoverable if the plan and the human's corrections are written down. Keep them in the repo, not only in the chat.
 - The GRID draft-order gotcha (events arrive before `series-started-game`) is the single hardest data engineering detail — having it documented in CLAUDE.md and in the reference scripts saved multiple debugging cycles.
 - Synthetic data that respects Fearless constraints is non-trivial: need to track burned champions across games within a series, ensure champion pools don't exhaust, and generate realistic frequency distributions.
 - Fingerprint-based cache invalidation prevents silent stale-data bugs when the GRID data repo is updated.

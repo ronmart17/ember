@@ -9,10 +9,12 @@ from __future__ import annotations
 
 import json
 import logging
+from itertools import permutations
+from typing import Any
 
 import httpx
 
-from ember_data.config import CHAMPION_MAP_JSON, ensure_cache_dir
+from ember_data.config import CHAMPION_MAP_JSON, ROLES, ensure_cache_dir
 
 logger = logging.getLogger(__name__)
 
@@ -28,47 +30,42 @@ _NAME_OVERRIDES: dict[str, str] = {
 }
 
 
-def fetch_ddragon_champions(*, force: bool = False) -> dict[str, str]:
-    """Fetch champion data from Data Dragon and return {display_name: ddragon_key}.
+def load_champion_catalog(*, force: bool = False) -> dict[str, Any]:
+    """Return the Data Dragon catalog, from disk cache when possible.
 
-    The ddragon_key is used to construct icon URLs:
+    Shape: ``{"version": str, "champions": {display_name: key}, "tags": {key: [str, ...]}}``.
+    The key builds icon URLs:
         https://ddragon.leagueoflegends.com/cdn/{version}/img/champion/{key}.png
 
-    Results are cached to disk.
+    Caches written before tags were stored are refreshed once. If Data Dragon is
+    unreachable, whatever is on disk is used (empty catalog as a last resort).
     """
     cache_path = ensure_cache_dir() / CHAMPION_MAP_JSON
-    if not force and cache_path.exists():
+    cached: dict[str, Any] = {}
+    if cache_path.exists():
         with open(cache_path, encoding="utf-8") as f:
-            return json.load(f)
+            cached = json.load(f)
+        if not force and "tags" in cached:
+            return cached
 
     try:
-        versions = httpx.get(DDRAGON_VERSIONS_URL, timeout=10).json()
+        versions = httpx.get(DDRAGON_VERSIONS_URL, timeout=10).raise_for_status().json()
         latest = versions[0]
         logger.info("Using Data Dragon version %s", latest)
 
-        champ_data = httpx.get(DDRAGON_CHAMPION_URL.format(version=latest), timeout=15).json()
-        # Build name -> key mapping
-        # ddragon has: data.{key}.{id, key, name, ...}
-        # name is display name (e.g. "Aurelion Sol"), key is API key (e.g. "AurelionSol")
-        mapping: dict[str, str] = {}
-        for key, info in champ_data["data"].items():
-            mapping[info["name"]] = key
-
-        # Save to cache
-        result = {"version": latest, "champions": mapping}
+        response = httpx.get(DDRAGON_CHAMPION_URL.format(version=latest), timeout=15)
+        champ_data = response.raise_for_status().json()["data"]
+        catalog = {
+            "version": latest,
+            "champions": {info["name"]: key for key, info in champ_data.items()},
+            "tags": {key: info.get("tags", []) for key, info in champ_data.items()},
+        }
         with open(cache_path, "w", encoding="utf-8") as f:
-            json.dump(result, f, indent=2)
-
-        return mapping
-
-    except Exception:
+            json.dump(catalog, f, indent=2)
+        return catalog
+    except (httpx.HTTPError, KeyError, IndexError, ValueError):
         logger.warning("Failed to fetch Data Dragon champion data", exc_info=True)
-        # Try to fall back to cached version
-        if cache_path.exists():
-            with open(cache_path, encoding="utf-8") as f:
-                data = json.load(f)
-                return data.get("champions", data)
-        return {}
+        return {"version": "", "champions": {}, "tags": {}, **cached}
 
 
 def build_grid_to_ddragon_map(
@@ -82,9 +79,7 @@ def build_grid_to_ddragon_map(
         (mapping, unmapped) where mapping is {grid_name: ddragon_key}
         and unmapped is a list of GRID names that couldn't be mapped.
     """
-    ddragon = fetch_ddragon_champions(force=force_fetch)
-    if isinstance(ddragon, dict) and "champions" in ddragon:
-        ddragon = ddragon["champions"]
+    ddragon = load_champion_catalog(force=force_fetch)["champions"]
 
     mapping: dict[str, str] = {}
     unmapped: list[str] = []
@@ -230,3 +225,34 @@ def infer_player_roles(
             result[pid] = "unknown"
 
     return result
+
+
+def resolve_lineup_roles(champions_by_player: dict[str, dict[str, int]]) -> dict[str, str]:
+    """Give each of the five players in a lineup a distinct role.
+
+    Per-player inference can hand two teammates the same role (flex picks). Here the
+    assignment maximises the number of games explained across the whole lineup.
+
+    Args:
+        champions_by_player: {player_id: {champion_name: games}}.
+
+    Returns:
+        {player_id: role}, or an empty dict unless there are exactly five players.
+    """
+    if len(champions_by_player) != len(ROLES):
+        return {}
+    games_in_role: dict[str, dict[str, int]] = {}
+    for pid, champs in champions_by_player.items():
+        counts = dict.fromkeys(ROLES, 0)
+        for champ, n in champs.items():
+            role = get_champion_role(champ)
+            if role in counts:
+                counts[role] += n
+        games_in_role[pid] = counts
+
+    pids = list(champions_by_player)
+    best = max(
+        permutations(ROLES),
+        key=lambda roles: sum(games_in_role[p][r] for p, r in zip(pids, roles, strict=True)),
+    )
+    return dict(zip(pids, best, strict=True))

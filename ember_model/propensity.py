@@ -209,6 +209,10 @@ class EmberPropensityModel:
 
         return proba
 
+    def effective_games(self, player_id: str) -> float:
+        """Recency-weighted number of games behind a player's prediction."""
+        return self._player_total_weight.get(player_id, 0.0)
+
     def predict_top_k(self, player_id: str, k: int = 5) -> list[tuple[str, float]]:
         """Return top-k (champion_name, probability) pairs."""
         proba = self.predict_proba(player_id)

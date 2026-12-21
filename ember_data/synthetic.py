@@ -283,9 +283,10 @@ def generate_synthetic_data(*, seed: int = 42) -> dict[str, Any]:
     # Update counts
     for t in teams_out:
         tid = t["team_id"]
-        t["series_count"] = str(
-            sum(1 for g in games_out.values() if g["team1_id"] == tid or g["team2_id"] == tid)
-        )
+        team_games = [g for g in games_out.values() if tid in (g["team1_id"], g["team2_id"])]
+        t["series_count"] = str(len({g["series_id"] for g in team_games}))
+        t["first_seen"] = min(g["started_at"] for g in team_games)
+        t["last_seen"] = max(g["started_at"] for g in team_games)
 
     # Compute pools / tendencies / fearless from the generated data
     from ember_data.pools import compute_fearless_effect, compute_player_pools, compute_team_tendencies

@@ -1,0 +1,46 @@
+import type {
+  ChampionsResponse,
+  DataInfo,
+  DraftTendencies,
+  FearlessEffect,
+  ModelQuality,
+  PoolsResponse,
+  PredictionsResponse,
+  TeamsResponse,
+} from './types'
+
+const BASE = import.meta.env.VITE_API_URL ?? ''
+
+export interface DateWindow {
+  dateFrom?: string
+  dateTo?: string
+}
+
+async function get<T>(path: string, params = new URLSearchParams()): Promise<T> {
+  const query = params.toString()
+  const res = await fetch(`${BASE}/api${path}${query && `?${query}`}`)
+  if (!res.ok) throw new Error(`The API answered ${res.status} ${res.statusText}`)
+  return res.json()
+}
+
+function windowParams({ dateFrom, dateTo }: DateWindow) {
+  const params = new URLSearchParams()
+  if (dateFrom) params.set('date_from', dateFrom)
+  if (dateTo) params.set('date_to', dateTo)
+  return params
+}
+
+const team = (id: string) => `/teams/${encodeURIComponent(id)}`
+
+export const api = {
+  getTeams: () => get<TeamsResponse>('/teams'),
+  getPools: (id: string, window: DateWindow) => get<PoolsResponse>(`${team(id)}/pools`, windowParams(window)),
+  getTendencies: (id: string, window: DateWindow) =>
+    get<DraftTendencies>(`${team(id)}/draft-tendencies`, windowParams(window)),
+  getPredictions: (id: string, burned: string[]) =>
+    get<PredictionsResponse>(`${team(id)}/predictions`, new URLSearchParams(burned.map((c) => ['burned', c]))),
+  getFearlessEffect: () => get<FearlessEffect>('/meta/fearless-effect'),
+  getDataInfo: () => get<DataInfo>('/meta/info'),
+  getModelQuality: () => get<ModelQuality>('/meta/model-quality'),
+  getChampions: () => get<ChampionsResponse>('/champions'),
+}

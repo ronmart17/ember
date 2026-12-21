@@ -2,10 +2,21 @@
 
 from __future__ import annotations
 
-from ember_data.pools import compute_fearless_effect, compute_player_pools, compute_team_tendencies
+from ember_data.champions import resolve_lineup_roles
+from ember_data.pools import (
+    compute_fearless_effect,
+    compute_player_pools,
+    compute_team_tendencies,
+    find_latest_series,
+)
 
 
 class TestPlayerPools:
+    def test_last_played(self, sample_rosters, sample_games):
+        pools = compute_player_pools(sample_rosters, sample_games)
+        last = {c["champion"]: c["last_played"] for c in pools["pA1"]["champions"]}
+        assert last["Rumble"] == "2026-06-01T20:00:00Z"
+
     def test_pool_counts(self, sample_rosters, sample_games):
         pools = compute_player_pools(sample_rosters, sample_games)
         # Player pA1 (TopA) played 3 games: Aatrox, Gnar, Rumble
@@ -88,3 +99,41 @@ class TestFearlessEffect:
             # Not guaranteed to strictly decrease, but game 1 share should be >= game 3
             # (with enough samples this is very likely)
             assert shares[1]["sample_size"] >= shares[3]["sample_size"]
+
+
+class TestLatestSeries:
+    def test_lineup_and_picks(self, sample_rosters, sample_games):
+        latest = find_latest_series(sample_rosters, sample_games, "team-A")
+        assert latest["opponent_name"] == "Beta"
+        assert latest["games"] == 3
+        assert latest["date"] == "2026-06-01T20:00:00Z"
+        assert sorted(latest["lineup"]) == ["pA1", "pA2", "pA3", "pA4", "pA5"]
+        assert latest["picks"]["pA1"] == [
+            {"champion": "Aatrox", "game_number": 1},
+            {"champion": "Gnar", "game_number": 2},
+            {"champion": "Rumble", "game_number": 3},
+        ]
+
+    def test_player_benched_before_last_game_is_not_in_lineup(self, sample_rosters, sample_games):
+        rosters = [r for r in sample_rosters if not (r["player_id"] == "pA1" and r["game_id"] == "game-003")]
+        latest = find_latest_series(rosters, sample_games, "team-A")
+        assert "pA1" not in latest["lineup"]
+        assert len(latest["picks"]["pA1"]) == 2
+
+    def test_team_without_games(self, sample_rosters, sample_games):
+        assert find_latest_series(sample_rosters, sample_games, "nobody") is None
+
+
+class TestResolveLineupRoles:
+    def test_flex_picks_get_distinct_roles(self):
+        roles = resolve_lineup_roles({
+            "a": {"Gnar": 9},
+            "b": {"Gnar": 6, "Vi": 5},  # looks like a top laner on their own
+            "c": {"Ahri": 9},
+            "d": {"Azir": 6, "Jinx": 5},  # looks like a mid laner on their own
+            "e": {"Thresh": 9},
+        })
+        assert roles == {"a": "top", "b": "jungle", "c": "mid", "d": "bot", "e": "support"}
+
+    def test_needs_five_players(self):
+        assert resolve_lineup_roles({"a": {"Gnar": 9}}) == {}

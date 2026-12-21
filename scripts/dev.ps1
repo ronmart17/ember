@@ -1,73 +1,115 @@
 <#
 .SYNOPSIS
-    One-command dev launcher for Ember (backend part).
+    One-command dev launcher for Ember: API + frontend + browser.
 .DESCRIPTION
-    Creates venv if missing, installs deps, builds cache (if not --demo),
-    and starts the FastAPI backend with uvicorn.
+    Creates the venv if missing, installs dependencies, builds the data cache
+    (unless in demo mode), starts the FastAPI backend and the Vite frontend,
+    and opens the browser. Ctrl+C stops both. Works in Windows PowerShell 5.1+.
 .PARAMETER Demo
-    Use synthetic demo data instead of GRID data.
+    Use synthetic demo data instead of GRID data. "--demo" also works.
 .PARAMETER Port
-    API port (default 8000).
+    Preferred API port (default 8000). The next free port is used if it is taken.
 .PARAMETER Force
     Force rebuild the data cache.
+.PARAMETER NoBrowser
+    Do not open the browser.
 #>
 
+[CmdletBinding(PositionalBinding = $false)]
 param(
     [switch]$Demo,
     [int]$Port = 8000,
-    [switch]$Force
+    [switch]$Force,
+    [switch]$NoBrowser,
+    [Parameter(ValueFromRemainingArguments = $true)][string[]]$Rest
 )
 
 $ErrorActionPreference = "Stop"
+foreach ($arg in $Rest) {
+    if ($arg -eq "--demo") { $Demo = $true } else { throw "Unknown argument: $arg" }
+}
+
 $ProjectRoot = Split-Path -Parent $PSScriptRoot
+$FrontendDir = Join-Path $ProjectRoot "frontend"
+$PythonExe = Join-Path $ProjectRoot ".venv\Scripts\python.exe"
+$Backend = $null
+
+function Assert-LastExit([string]$What) {
+    if ($LASTEXITCODE -ne 0) { throw "$What failed (exit code $LASTEXITCODE)" }
+}
+
+function Test-PortFree([int]$Candidate) {
+    $listeners = [Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveTcpListeners()
+    return -not ($listeners | Where-Object { $_.Port -eq $Candidate })
+}
 
 Push-Location $ProjectRoot
 try {
-    # --- 1. Virtual environment ---
-    $VenvPath = Join-Path $ProjectRoot ".venv"
-    if (-not (Test-Path (Join-Path $VenvPath "Scripts" "python.exe"))) {
+    # --- 1. Dependencies ---
+    if (-not (Get-Command node -ErrorAction SilentlyContinue)) {
+        throw "Node.js 20+ is required. Install it from https://nodejs.org and run this again."
+    }
+    if (-not (Test-Path $PythonExe)) {
         Write-Host "[ember] Creating virtual environment..." -ForegroundColor Cyan
-        python -m venv $VenvPath
+        python -m venv (Join-Path $ProjectRoot ".venv")
+        Assert-LastExit "Creating the virtual environment"
+    }
+    Write-Host "[ember] Installing Python dependencies..." -ForegroundColor Cyan
+    & $PythonExe -m pip install -q --disable-pip-version-check -e ".[dev]"
+    Assert-LastExit "Installing Python dependencies"
+
+    if (-not (Test-Path (Join-Path $FrontendDir "node_modules"))) {
+        Write-Host "[ember] Installing frontend dependencies..." -ForegroundColor Cyan
+        & npm.cmd --prefix $FrontendDir ci
+        Assert-LastExit "Installing frontend dependencies"
     }
 
-    $PythonExe = Join-Path $VenvPath "Scripts" "python.exe"
-    $PipExe = Join-Path $VenvPath "Scripts" "pip.exe"
+    # --- 2. Data ---
+    if ($Demo) {
+        $env:EMBER_DEMO = "1"
+        Write-Host "[ember] DEMO mode: synthetic data" -ForegroundColor Yellow
+    } else {
+        $env:EMBER_DEMO = ""
+        # The builder checks its own fingerprint and returns at once if nothing changed
+        Write-Host "[ember] Checking data cache (the first build takes a minute)..." -ForegroundColor Cyan
+        $buildArgs = @("-m", "ember_data")
+        if ($Force) { $buildArgs += "--force" }
+        & $PythonExe @buildArgs
+        Assert-LastExit "Building the data cache"
+    }
 
-    # --- 2. Install dependencies ---
-    Write-Host "[ember] Installing dependencies..." -ForegroundColor Cyan
-    & $PipExe install -q -e ".[dev]"
+    # --- 3. Backend ---
+    $ApiPort = $Port
+    while (-not (Test-PortFree $ApiPort)) { $ApiPort++ }
+    if ($ApiPort -ne $Port) {
+        Write-Host "[ember] Port $Port is in use, using $ApiPort for the API" -ForegroundColor Yellow
+    }
+    $env:EMBER_API_PORT = "$ApiPort"
+    $uvicornArgs = "-m uvicorn backend.app:app --reload --reload-dir backend --reload-dir ember_data --reload-dir ember_model --host 127.0.0.1 --port $ApiPort"
+    $Backend = Start-Process -FilePath $PythonExe -ArgumentList $uvicornArgs -NoNewWindow -PassThru
 
-    if (-not $Demo) {
-        # --- 3. Build cache ---
-        $CacheDir = Join-Path $env:USERPROFILE ".ember_cache"
-        $NeedsBuild = $Force -or -not (Test-Path (Join-Path $CacheDir "fingerprint.json"))
-
-        if ($NeedsBuild) {
-            Write-Host "[ember] Building data cache (this may take a few minutes)..." -ForegroundColor Cyan
-            $buildArgs = @("-m", "ember_data")
-            if ($Force) { $buildArgs += "--force" }
-            & $PythonExe @buildArgs
-            if ($LASTEXITCODE -ne 0) {
-                Write-Error "Cache build failed"
-                return
-            }
-        } else {
-            Write-Host "[ember] Cache is up to date." -ForegroundColor Green
+    $deadline = (Get-Date).AddSeconds(60)
+    while ($true) {
+        if ($Backend.HasExited) { throw "The API stopped while starting. See its output above." }
+        try {
+            Invoke-WebRequest -UseBasicParsing -TimeoutSec 2 "http://127.0.0.1:$ApiPort/api/meta/info" | Out-Null
+            break
+        } catch {
+            if ((Get-Date) -gt $deadline) { throw "The API did not answer within 60 seconds." }
+            Start-Sleep -Milliseconds 500
         }
     }
 
-    # --- 4. Start backend ---
-    Write-Host "[ember] Starting Ember API on port $Port..." -ForegroundColor Cyan
-    $env:PYTHONPATH = $ProjectRoot
-    if ($Demo) {
-        $env:EMBER_DEMO = "1"
-        Write-Host "[ember] Running in DEMO mode (synthetic data)" -ForegroundColor Yellow
-    } else {
-        $env:EMBER_DEMO = ""
-    }
-
-    & $PythonExe -m uvicorn backend.app:app --reload --port $Port --host 0.0.0.0
+    # --- 4. Frontend (blocks until Ctrl+C) ---
+    Write-Host "[ember] API ready on port $ApiPort. Starting the frontend..." -ForegroundColor Green
+    $viteArgs = @("--prefix", $FrontendDir, "run", "dev")
+    if (-not $NoBrowser) { $viteArgs += @("--", "--open") }
+    & npm.cmd @viteArgs
 }
 finally {
+    if ($Backend -and -not $Backend.HasExited) {
+        # uvicorn --reload runs a child process, so stop the whole tree
+        & taskkill.exe /PID $Backend.Id /T /F | Out-Null
+    }
     Pop-Location
 }
