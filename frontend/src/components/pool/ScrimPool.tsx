@@ -28,12 +28,16 @@ export function ScrimPool({ rows, players }: { rows: ScrimPoolRow[]; players: Pl
       <table className="mt-1 w-full table-fixed">
         <thead>
           <tr className="h-8 border-b-2 border-graphite">
-            <th className="w-[12%]">Player</th>
-            <th className="w-[15%]">Champion</th>
-            <th className="w-[18%]">On stage</th>
-            <th className="w-[18%]">In scrims</th>
+            <th className="w-[11%]">Player</th>
+            <th className="w-[14%]">Champion</th>
+            <th className="w-[16%]">On stage</th>
+            <th className="w-[16%]">In scrims</th>
             <th className="w-[8%] text-right">Comfort</th>
-            <th className="w-[13%] text-right">Chance to pick</th>
+            <th className="w-[16%] text-right leading-5">
+              Chance to pick,
+              <br />
+              without → with scrims
+            </th>
             <th aria-label="Note" />
           </tr>
         </thead>
@@ -62,7 +66,7 @@ export function ScrimPool({ rows, players }: { rows: ScrimPoolRow[]; players: Pl
                       content={`Before anything is burned: ${percent(r.official_probability, 1)} from official games, ${percent(r.probability, 1)} with your scrims. Not validated.`}
                     >
                       <span tabIndex={0}>
-                        <span className="text-soft">{percent(r.official_probability)} to</span>{' '}
+                        <span className="text-soft">{percent(r.official_probability)} →</span>{' '}
                         <strong>{percent(r.probability)}</strong>
                       </span>
                     </Tip>
