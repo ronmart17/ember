@@ -1,0 +1,43 @@
+import { describe, expect, it } from 'vitest'
+import { biggestGain, tightestPool } from './plan'
+import type { PlayerPoolHealth } from './types'
+
+const player = (player_name: string, comfort_total: number, ...left: number[]): PlayerPoolHealth => ({
+  player_id: player_name,
+  player_name,
+  role: 'bot',
+  team: 'our',
+  comfort_total,
+  games: left.map((comfort_left, i) => ({ game: 5 - left.length + i + 1, comfort_left, pool_left: 1, at_least_3: 1 })),
+})
+const note = (...pool_health: PlayerPoolHealth[]) => tightestPool({ pool_health }, 'our')?.note
+
+describe('tightest pool', () => {
+  it('names who has least left at the end, not who starts with least', () => {
+    expect(note(player('Deep', 15, 15, 7.6), player('Tight', 5, 5, 1.9))).toBe(
+      'Tight runs out first: 2 comfort picks left by game 5',
+    )
+    expect(note(player('A', 4, 4, 3), player('B', 6, 6, 1.2))).toBe('B runs out first: 1 comfort pick left by game 5')
+  })
+
+  it('says when it is close', () => {
+    expect(note(player('A', 12, 12, 5.4), player('B', 12, 12, 5.6))).toMatch(/^A runs out first: 5 .*, B close behind$/)
+  })
+
+  it('handles empty pools, the last game and no data', () => {
+    expect(note(player('New', 0, 0, 0), player('A', 5, 5, 2))).toBe('New has no comfort picks to begin with')
+    expect(note(player('A', 5, 0.3), player('B', 9, 6))).toBe('A has the fewest options: no comfort picks left for game 5')
+    expect(tightestPool({ pool_health: [player('A', 5, 5)] }, 'opponent')).toBeNull()
+  })
+})
+
+describe('biggest gain', () => {
+  const game = (n: number, with_plan: number, without_plan: number) => ({ game: n, with_plan, without_plan })
+  it('finds the game the plan helps most', () => {
+    expect(biggestGain({ comfort_by_game: [game(4, 0.7, 0.68), game(5, 0.65, 0.6)] })?.game).toBe(5)
+  })
+  it('stays quiet without a real gain or a choice of games', () => {
+    expect(biggestGain({ comfort_by_game: [game(4, 0.7, 0.7), game(5, 0.6, 0.62)] })).toBeNull()
+    expect(biggestGain({ comfort_by_game: [game(5, 0.9, 0.5)] })).toBeNull()
+  })
+})

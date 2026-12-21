@@ -3,9 +3,11 @@ import { About } from './components/about/About'
 import { EmptyState } from './components/common/EmptyState'
 import { Credibility } from './components/credibility/Credibility'
 import { AppShell } from './components/layout/AppShell'
+import { LiveSeries } from './components/live/LiveSeries'
 import { OurPool } from './components/pool/OurPool'
 import { ScoutingReport } from './components/scouting/ScoutingReport'
 import { SeriesSetup } from './components/setup/SeriesSetup'
+import { SeriesSimulator } from './components/simulator/SeriesSimulator'
 
 function NotFound() {
   const navigate = useNavigate()
@@ -25,6 +27,8 @@ export default function App() {
         <Route path="/" element={<SeriesSetup />} />
         <Route path="/scout/:teamId?" element={<ScoutingReport />} />
         <Route path="/pool/:teamId?" element={<OurPool />} />
+        <Route path="/simulator" element={<SeriesSimulator />} />
+        <Route path="/live" element={<LiveSeries />} />
         <Route path="/credibility" element={<Credibility />} />
         <Route path="/about" element={<About />} />
         <Route path="*" element={<NotFound />} />

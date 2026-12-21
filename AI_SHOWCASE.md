@@ -141,6 +141,25 @@
 - **What the agent produced:** an experiment with 7 weights, tuned on series before Mar 1, 2026 and checked on later ones; a "What moved on patch X" table with sample sizes; patch-based margin notes; the patch in the header.
 - **What we learned:** the patch weight did not help (best case −0.02 points where it was chosen, +0.07 after), so it is not in the model. The result is shown on Credibility anyway.
 
+### 2026-12-21 — Phase 4: Hero screens
+- **Agent / model:** Claude Agent (Opus 5.6) via Claude Code
+- **Task given:** Series Simulator with what-ifs, Live Series Mode with the red marker, full Model Credibility, and the coach's "Patch changes" panel.
+- **What the agent produced:**
+  - A rewritten series simulator: burn chances that never pass 100%, locks that always happen, map side per game, official ban order. The unused single-game simulator (`draft_sim.py`) was removed
+  - Burn / Save / Ban plan per game. Each reason quotes the simulation, and the page says how much the plan helps inside the simulation
+  - War plan (one sheet per game, pool health, what-if drawer), Live (enter ten champions, watch them get crossed off, undo, survives a reload), Credibility (three modes, three methods, by game, calibration, coverage, limitations)
+  - `docs/METHODOLOGY.md`, new simulator and API tests, and end-to-end tests of both new screens
+- **What the human corrected or decided:** marker red stays exclusive to burns and the wordmark, so map side is a text label and the "Burn" tag is graphite; the headline is the in-draft figure, with the later-series figure labelled as a part of it; refitting before every series is only mentioned in the methodology; patch changes are labelled as unvalidated coach input.
+- **What the agent found on the way:**
+  - The approved headline of 74.9% was a double rounding. The measured value is 74.847%, so the app says **74.8%**
+  - The first plan "saved" champions the opponent rarely picks but often bans, and one that was not a comfort champion. Candidates now have to be comfort champions, and "can we still get it" counts bans too
+  - Pool health as a share of usual picks came out almost the same for every player. Counting comfort champions shows who is really shallow
+
+### 2026-12-21 — Phase 4b: final touches
+- **Agent / model:** Claude Agent (Opus 5.6) via Claude Code
+- **What the human asked:** a margin note for the player whose comfort pool runs out first in each team, where the plan helps most, game sheets of equal height, and a clip of the red marker for the README.
+- **What the agent produced:** the notes, which also say when a second player is close behind; the game with the biggest gain and its sample size, with every game in the tooltip; `frontend/e2e/record-live.mjs`, which plays Live mode in a real browser and writes the GIF, so it can be recorded again after any design change.
+
 ## Lessons learned
 - Compare models under identical conditions, including in the marketing line: a masked model against an unmasked baseline looks 7 points better than it is.
 - An interrupted agent session is recoverable if the plan and the human's corrections are written down. Keep them in the repo, not only in the chat.

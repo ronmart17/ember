@@ -2,6 +2,11 @@
 
 Fearless Draft series war room for League of Legends coaching staff (Cloud9 x JetBrains Sky's The Limit Hackathon 2026).
 
+![Live mode: the ten champions of a game are crossed off in red marker and the plan for the next game appears](docs/media/live-cross-off.gif)
+
+*Live mode after a game: every champion played is crossed off for both teams, pools shrink, and the next game is
+planned again. The game shown is an example.*
+
 ![Scouting report](docs/screenshots/scouting-report-1440x900.png)
 
 ## Quick start (Windows)
@@ -26,7 +31,8 @@ npm run build
 npm run test:e2e         # uses Microsoft Edge and synthetic data
 ```
 
-With the app running on GRID data, `node e2e/screenshots.mjs` (from `frontend/`) regenerates `docs/screenshots/`.
+With the app running on GRID data, `node e2e/screenshots.mjs` (from `frontend/`) regenerates `docs/screenshots/`, and
+`node e2e/record-live.mjs` records the GIF above.
 
 ## Legal
 

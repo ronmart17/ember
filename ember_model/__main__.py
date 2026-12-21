@@ -5,7 +5,6 @@ from __future__ import annotations
 import argparse
 import logging
 import pickle
-import time
 
 import pandas as pd
 
@@ -106,69 +105,19 @@ def cmd_patch_weight(args):
 
 
 def cmd_simulate_timing(args):
-    from ember_model.propensity import BanModel, EmberPropensityModel, build_champion_index
-    from ember_model.series_sim import simulate_series
+    """Time a full request, plan included, on the two teams with the most games."""
+    from fastapi.testclient import TestClient
 
-    games, rosters, drafts, player_roles, pools = _load_cache()
+    from backend.app import app
 
-    cache = ensure_cache_dir()
-    hl, alpha = 90, 5.0
-    tuning_path = cache / TUNING_PICKLE
-    if tuning_path.exists():
-        with open(tuning_path, "rb") as f:
-            tuning = pickle.load(f)
-        hl = tuning["best_half_life"]
-        alpha = tuning["best_alpha"]
-
-    champion_index = build_champion_index(rosters, games)
-
-    # Load champion mapping
-    import json as json_mod
-    champ_map_path = cache / "champion_map.json"
-    grid_to_ddragon = {}
-    if champ_map_path.exists():
-        with open(champ_map_path) as f:
-            data = json_mod.load(f)
-            grid_to_ddragon = data.get("champions", data)
-
-    # Pick two teams from the data
-    team_players: dict[str, list[tuple[str, str]]] = {}
-    for pid, p in pools.items():
-        tid = p.get("team_id", "")
-        role = p.get("role", "unknown")
-        if tid and role != "unknown":
-            if tid not in team_players:
-                team_players[tid] = []
-            team_players[tid].append((pid, role))
-
-    # Find teams with 5 players
-    valid_teams = [tid for tid, pl in team_players.items() if len(pl) >= 5]
-    if len(valid_teams) < 2:
-        print("Not enough teams with 5 players for simulation")
-        return
-
-    t1, t2 = valid_teams[0], valid_teams[1]
-    blue_players = team_players[t1][:5]
-    red_players = team_players[t2][:5]
-
-    # Fit models
-    model = EmberPropensityModel(half_life=hl, alpha=alpha)
-    model.fit(rosters, games, player_roles, champion_index=champion_index)
-
-    ban_model = BanModel()
-    ban_model.fit(drafts, games, champion_index)
-
-    # Time the simulation
-    for n_sims, bo in [(1000, 3), (5000, 3), (1000, 5), (5000, 5)]:
-        t0 = time.perf_counter()
-        result = simulate_series(
-            model, model, blue_players, red_players,
-            champion_index, grid_to_ddragon,
-            n_sims=n_sims, best_of=bo, seed=42,
-            ban_model=ban_model, blue_team_id=t1, red_team_id=t2,
-        )
-        elapsed = time.perf_counter() - t0
-        print(f"  {n_sims:5d} Bo{bo}: {elapsed:.2f}s  (role_fallback_rate={result['role_fallback_rate']:.4f})")
+    with TestClient(app) as client:
+        teams = sorted(client.get("/api/teams").json()["teams"], key=lambda t: -t["series_count"])
+        for n_sims, bo in [(1000, 3), (5000, 3), (1000, 5), (5000, 5)]:
+            result = client.post("/api/simulate", json={
+                "our_team_id": teams[0]["team_id"], "opponent_team_id": teams[1]["team_id"],
+                "n_sims": n_sims, "best_of": bo,
+            }).json()
+            print(f"  {n_sims:5d} Bo{bo}: {result['elapsed_s']:.2f}s")
 
 
 def _print_backtest(result: dict):

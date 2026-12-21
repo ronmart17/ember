@@ -13,7 +13,7 @@ export function Bar({ value, kind, low, side = 'opponent' }: {
     <span aria-hidden className="block w-full border-b border-rule-strong">
       <span
         className={cn(
-          'block h-2.5 border-b-0',
+          'block h-2.5 border-b-0 transition-[width] duration-500 motion-reduce:transition-none',
           low ? 'hatch-low' : kind === 'estimate' ? 'hatch' : side === 'our' ? 'bg-ballpoint' : 'bg-graphite',
         )}
         style={{ width: percent(value, 1) }}

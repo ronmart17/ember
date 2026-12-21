@@ -1,10 +1,10 @@
 import { EmptyState } from '@/components/common/EmptyState'
 import { ErrorState } from '@/components/common/ErrorState'
+import { Segmented } from '@/components/common/Segmented'
 import { Button } from '@/components/ui/button'
 import { SketchLines } from '@/components/ui/skeleton'
 import { useDataInfo, useTeams } from '@/lib/queries'
 import { useSeries } from '@/lib/series-context'
-import { cn } from '@/lib/utils'
 import { useNavigate } from 'react-router-dom'
 import { DateField } from './DateField'
 import { FearlessTable } from './FearlessTable'
@@ -69,21 +69,16 @@ export function SeriesSetup() {
           <div className="flex gap-14">
             <fieldset>
               <legend className="name text-base leading-6">Format</legend>
-              <div className="mt-2 flex">
-                {([3, 5] as const).map((bo) => (
-                  <button
-                    key={bo}
-                    type="button"
-                    aria-pressed={config.bestOf === bo}
-                    onClick={() => setBestOf(bo)}
-                    className={cn(
-                      'h-9 border border-graphite px-4 first:border-r-0',
-                      config.bestOf === bo ? 'bg-graphite font-semibold text-sheet' : 'bg-sheet hover:bg-desk',
-                    )}
-                  >
-                    Best of {bo}
-                  </button>
-                ))}
+              <div className="mt-2">
+                <Segmented
+                  label="Format"
+                  value={config.bestOf}
+                  options={[
+                    { value: 3, label: 'Best of 3' },
+                    { value: 5, label: 'Best of 5' },
+                  ]}
+                  onChange={setBestOf}
+                />
               </div>
             </fieldset>
 

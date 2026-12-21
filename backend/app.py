@@ -10,17 +10,20 @@ from __future__ import annotations
 import logging
 import os
 import pickle
+import time
 from contextlib import asynccontextmanager
 from typing import Annotated, Any
 
+import numpy as np
 import pandas as pd
 from fastapi import APIRouter, FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 
 from backend.models import (
+    AfterTuning,
     BacktestResponse,
     BacktestSection,
-    BurnProbEntry,
+    BurnForecast,
     CalibrationBin,
     ChampionCount,
     ChampionMapping,
@@ -28,24 +31,28 @@ from backend.models import (
     ChampionsResponse,
     ChampionStat,
     CIRange,
+    ComfortAtGame,
     DataInfo,
     DraftTendencies,
     FearlessEffect,
     GameNumberShare,
+    GamePlan,
     HeadToHead,
     LatestSeries,
     MetaPulse,
     MetricsSummary,
     ModelBacktestResult,
     ModelQuality,
+    PatchAdjustment,
     PatchWeightResult,
+    PlanItem,
     PlayerPool,
+    PlayerPoolHealth,
     PlayerPrediction,
-    PoolHealthEntry,
+    PoolAtGame,
     PoolsResponse,
     PredictionsResponse,
     RecentPick,
-    Recommendation,
     SimulateRequest,
     SimulateResponse,
     TeamsResponse,
@@ -63,9 +70,14 @@ from ember_data.pools import (
 )
 from ember_model.backtest import mask_proba
 from ember_model.notes import build_bans_against, build_player_histories, burn_note, pattern_note
-from ember_model.propensity import EmberPropensityModel, build_champion_index
+from ember_model.patch_changes import adjust, games_seen_on_patch, multiplier
+from ember_model.propensity import BanModel, EmberPropensityModel, build_champion_index
+from ember_model.recommendations import recommend
+from ember_model.series_sim import BLUE, OPPONENT, OUR, RED, Lock, Team, simulate_series
 
 logger = logging.getLogger(__name__)
+
+COMFORT_GAMES = 3
 
 # ---------------------------------------------------------------------------
 # In-memory data store (loaded at startup)
@@ -109,7 +121,11 @@ def _load_grid_data() -> None:
     backtest_path = cache_dir / config.BACKTEST_PICKLE
     if backtest_path.exists():
         with open(backtest_path, "rb") as f:
-            _store["backtest"] = pickle.load(f)
+            backtest = pickle.load(f)
+        if "after_tuning" in backtest["walk_forward"]:
+            _store["backtest"] = backtest
+        else:
+            logger.warning("Backtest results are from an older version. Run `python -m ember_model --backtest`.")
 
     tuning_path = cache_dir / config.TUNING_PICKLE
     if tuning_path.exists():
@@ -167,6 +183,8 @@ def _prepare_model() -> None:
     )
     player_roles = {pid: p.get("role", "unknown") for pid, p in pools.items()}
     _store["model"] = model.fit(rosters, games, player_roles, champion_index=champion_index)
+    _store["ban_model"] = BanModel().fit(_store["drafts"], games, champion_index)
+    _store["seen_on_patch"] = games_seen_on_patch(_store["drafts"], games, latest_patch(games))
     _store["histories"] = build_player_histories(rosters, games)
     _store["meta_pulse"] = compute_meta_pulse(_store["drafts"], games)
     _store["bans_against"] = build_bans_against(_store["drafts"], games)
@@ -368,6 +386,7 @@ def get_team_predictions(
     burned_idx = {index_of[c] for c in burned if c in index_of}  # the rest were never picked
 
     latest = _store["latest_series"].get(team_id)
+    lineup = {pid for pid, _ in _simulation_lineup(team_id)}
     players = []
     for pool in _filter_pools_for_team(team_id):
         pid = pool["player_id"]
@@ -383,8 +402,12 @@ def get_team_predictions(
         )
         players.append(PlayerPrediction(
             player_id=pid,
+            player_name=pool["player_name"].strip(),
+            role=pool["role"],
+            in_lineup=pid in lineup,
             total_games=pool["total_games"],
             effective_games=round(model.effective_games(pid), 1),
+            pool_left=max(0.0, 1.0 - float(base[list(burned_idx)].sum())),
             predictions=[
                 ChampionPrediction(champion=model.champion_index[i], probability=float(proba[i]))
                 for i in top if proba[i] > 0
@@ -522,7 +545,7 @@ def get_patch_weight():
 
 @router.get("/meta/model-quality", response_model=ModelQuality)
 def get_model_quality():
-    """Headline walk-forward accuracy next to the best baseline, both series-aware."""
+    """Walk-forward accuracy before a draft starts, next to the best baseline. Both skip burned champions."""
     bt = _store.get("backtest")
     if not bt:
         return ModelQuality(available=False)
@@ -545,66 +568,169 @@ def get_model_quality():
 # Phase 2 endpoints
 # ---------------------------------------------------------------------------
 
+def _simulation_team(team_id: str, multipliers: dict[int, float]) -> tuple[Team, list[dict]]:
+    """A team's current five, top to support, ready to simulate."""
+    pools, model = _store["pools"], _store["model"]
+    index_of = {c: i for i, c in enumerate(_store["champion_index"])}
+    lineup = sorted(_simulation_lineup(team_id), key=lambda p: config.ROLES.index(p[1]))
+    if len({role for _, role in lineup}) < 5:
+        raise HTTPException(422, f"{_find_team(team_id)['name']} has no complete lineup in this data")
+    comfort = np.zeros((5, len(index_of)), dtype=bool)
+    for slot, (pid, _role) in enumerate(lineup):
+        comfort[slot, [index_of[c["champion"]] for c in pools[pid]["champions"] if c["games"] >= COMFORT_GAMES]] = True
+    team = Team(
+        players=[pid for pid, _ in lineup],
+        pick_proba=adjust(np.stack([model.predict_proba(pid) for pid, _ in lineup]), multipliers),
+        comfort=comfort,
+        ban_proba={side: _store["ban_model"].predict_ban_proba(team_id, side) for side in (BLUE, RED)},
+    )
+    return team, [pools[pid] for pid, _ in lineup]
+
+
+def _resolve_locks(req: SimulateRequest, teams: tuple[Team, Team], burned: set[int]) -> list[Lock]:
+    """Turn what-if locks into indices, refusing any series that Fearless would not allow."""
+    index_of = {c: i for i, c in enumerate(_store["champion_index"])}
+    locks: list[Lock] = []
+    for k in req.locks:
+        champ = index_of.get(k.champion)
+        if champ is None:
+            raise HTTPException(422, f"{k.champion} has never been picked in this data")
+        if champ in burned:
+            raise HTTPException(422, f"{k.champion} is already burned")
+        if not req.next_game <= k.game <= req.best_of:
+            raise HTTPException(422, f"Game {k.game} is not left to play")
+        team = OUR if k.team == "our" else OPPONENT
+        slot = None
+        if k.action == "pick":
+            if k.player_id not in teams[team].players:
+                raise HTTPException(422, "A locked pick needs a player from that team's lineup")
+            slot = teams[team].players.index(k.player_id)
+        same_game = [o for o in locks if o.game == k.game]
+        if any(o.champion == champ for o in same_game):
+            raise HTTPException(422, f"{k.champion} is already locked in game {k.game}")
+        picks_of_it = [o for o in locks if o.champion == champ and o.action == "pick"]
+        if k.action == "pick" and picks_of_it:
+            raise HTTPException(422, f"{k.champion} is already picked in game {picks_of_it[0].game}")
+        banned_later = [o for o in locks if o.champion == champ and o.action == "ban" and o.game > k.game]
+        picked_before = [o for o in picks_of_it if o.game < k.game]
+        if (k.action == "pick" and banned_later) or (k.action == "ban" and picked_before):
+            raise HTTPException(422, f"{k.champion} would be burned by then, so it cannot be banned later")
+        if slot is not None and any(o.team == team and o.player == slot for o in same_game):
+            raise HTTPException(422, f"That player already has a pick locked in game {k.game}")
+        if k.action == "ban" and sum(o.team == team and o.action == "ban" for o in same_game) == 5:
+            raise HTTPException(422, f"That team already has 5 bans locked in game {k.game}")
+        locks.append(Lock(k.game, team, k.action, champ, slot))
+    return locks
+
+
 @router.post("/simulate", response_model=SimulateResponse)
 def simulate_series_endpoint(req: SimulateRequest):
-    """Run a Monte Carlo series simulation between two teams."""
-    from ember_model.propensity import BanModel
-    from ember_model.series_sim import simulate_series
+    """Simulate the games left in a series and plan what to burn, save and ban in each."""
+    t0 = time.perf_counter()
+    for tid in (req.our_team_id, req.opponent_team_id):
+        if not _find_team(tid):
+            raise HTTPException(404, f"Team {tid} not found")
+    if req.our_team_id == req.opponent_team_id:
+        raise HTTPException(422, "Choose two different teams")
+    if req.next_game > req.best_of:
+        raise HTTPException(422, "No games left in this series")
+    unknown = [c for c in [*req.burned, *(p.champion for p in req.patch_changes)] if c not in _store["champion_names"]]
+    if unknown:
+        raise HTTPException(422, f"Unknown champions: {', '.join(unknown)}")
 
-    blue_team = _find_team(req.blue_team_id)
-    red_team = _find_team(req.red_team_id)
-    if not blue_team:
-        raise HTTPException(404, f"Blue team {req.blue_team_id} not found")
-    if not red_team:
-        raise HTTPException(404, f"Red team {req.red_team_id} not found")
+    champions = _store["champion_index"]
+    index_of = {c: i for i, c in enumerate(champions)}
+    seen = _store["seen_on_patch"]
+    adjustments = [
+        PatchAdjustment(
+            champion=p.champion,
+            direction=p.direction,
+            games_seen=seen.get(p.champion, 0),
+            multiplier=multiplier(p.direction, p.strength, seen.get(p.champion, 0)),
+        )
+        for p in {p.champion: p for p in req.patch_changes}.values()
+    ]
+    multipliers = {index_of[a.champion]: a.multiplier for a in adjustments if a.champion in index_of}
+    our, our_pools = _simulation_team(req.our_team_id, multipliers)
+    opponent, their_pools = _simulation_team(req.opponent_team_id, multipliers)
+    burned = {index_of[c] for c in req.burned if c in index_of}
+    locks = _resolve_locks(req, (our, opponent), burned)
+    games = list(range(req.next_game, req.best_of + 1))
+    our_sides = {g: req.our_sides.get(g, BLUE if g % 2 else RED) for g in games}
 
-    blue_players = _simulation_lineup(req.blue_team_id)
-    red_players = _simulation_lineup(req.red_team_id)
-    if len(blue_players) < 5 or len(red_players) < 5:
-        raise HTTPException(400, "Both teams need at least 5 players with known roles")
-
-    champion_index = _store["champion_index"]
-    grid_to_ddragon = _store["grid_to_ddragon"]
-    model = _store["model"]
-
-    ban_model = BanModel()
-    ban_model.fit(_store["drafts"], _store["games"], champion_index)
-
-    # Convert locked_games format
-    locked = {}
-    for gn_str, actions in req.locked_games.items():
-        gn = int(gn_str)
-        locked[gn] = {int(seq): (a[0], a[1]) for seq, a in actions.items()}
-
-    result = simulate_series(
-        model, model, blue_players, red_players,
-        champion_index, grid_to_ddragon,
-        n_sims=min(req.n_sims, 10000),
-        best_of=req.best_of,
-        seed=req.seed,
-        ban_model=ban_model,
-        blue_team_id=req.blue_team_id,
-        red_team_id=req.red_team_id,
-        locked_games=locked,
-        pre_burned=set(req.pre_burned),
+    sim = simulate_series(
+        our, opponent, games=games, our_sides=our_sides, burned=burned, locks=locks, n_sims=req.n_sims, seed=req.seed,
+    )
+    names = tuple([p["player_name"].strip() for p in side] for side in (our_pools, their_pools))
+    items, effect = recommend(
+        sim, our, opponent, champions, names, our_sides=our_sides, burned=burned, locks=locks, seed=req.seed,
     )
 
+    health = []
+    for which, team, pools in (("our", our, our_pools), ("opponent", opponent, their_pools)):
+        left = {g: (sim.pool_left(team, g), sim.comfort_left(team, g)) for g in games}
+        health += [
+            PlayerPoolHealth(
+                player_id=pool["player_id"],
+                player_name=pool["player_name"].strip(),
+                role=pool["role"],
+                team=which,
+                comfort_total=int(team.comfort[slot].sum()),
+                games=[
+                    PoolAtGame(
+                        game=g,
+                        pool_left=float(share[:, slot].mean()),
+                        comfort_left=float(comfort[:, slot].mean()),
+                        at_least_3=float((comfort[:, slot] >= 3).mean()),
+                    )
+                    for g, (share, comfort) in left.items()
+                ],
+            )
+            for slot, pool in enumerate(pools)
+        ]
+
+    # Each champion is picked at most once per series, so these are shares of the series
+    before_last = sim.picks[:-1]
+    taken = [
+        np.bincount(before_last[:, :, side].ravel(), minlength=len(champions)) / req.n_sims for side in (OUR, OPPONENT)
+    ]
+    either = taken[OUR] + taken[OPPONENT]
+    likeliest = [int(c) for c in either.argsort()[::-1][:10] if either[c]]
+    pools_of = (our_pools, their_pools)
     return SimulateResponse(
-        n_sims=result["n_sims"],
-        best_of=result["best_of"],
-        seed=result["seed"],
-        elapsed_s=result["elapsed_s"],
-        burn_probs={
-            g: [BurnProbEntry(champion=c, probability=p) for c, p in entries]
-            for g, entries in result["burn_probs"].items()
-        },
-        pool_health={
-            g: {pid: PoolHealthEntry(**data) for pid, data in players.items()}
-            for g, players in result["pool_health"].items()
-        },
-        recommendations=[Recommendation(**r) for r in result["recommendations"]],
-        role_fallbacks=result["role_fallbacks"],
-        role_fallback_rate=result["role_fallback_rate"],
+        n_sims=req.n_sims,
+        seed=req.seed,
+        elapsed_s=round(time.perf_counter() - t0, 3),
+        patch=_store["meta_pulse"]["patch"],
+        games=[
+            GamePlan(
+                game=g,
+                our_side=our_sides[g],
+                items=[
+                    PlanItem(
+                        type=i.type,
+                        champion=champions[i.champion],
+                        player_id=pools_of[i.type == "ban"][i.player]["player_id"],
+                        player_name=names[i.type == "ban"][i.player],
+                        reason=i.reason,
+                        detail=i.detail,
+                    )
+                    for i in items if i.game == g
+                ],
+            )
+            for g in games
+        ],
+        pool_health=health,
+        burned_before_last=[
+            BurnForecast(champion=champions[c], by_us=float(taken[OUR][c]), by_them=float(taken[OPPONENT][c]))
+            for c in likeliest
+        ],
+        comfort_with_plan=effect.with_plan,
+        comfort_without_plan=effect.without_plan,
+        comfort_by_game=[
+            ComfortAtGame(game=g, with_plan=w, without_plan=wo) for g, (w, wo) in effect.by_game.items()
+        ],
+        adjustments=adjustments,
     )
 
 
@@ -640,6 +766,7 @@ def get_backtest():
             total_series=data.get("total_series"),
             total_refits=data.get("total_refits"),
             total_player_games=data.get("total_player_games"),
+            after_tuning=AfterTuning(**data["after_tuning"]) if data.get("after_tuning") else None,
         )
 
     return BacktestResponse(
@@ -652,10 +779,11 @@ def get_backtest():
 def get_champions():
     """Champion name -> Data Dragon key and class tags. Clients must not derive keys from names."""
     catalog = _store["champion_catalog"]
+    modelled = set(_store["champion_index"])
     return ChampionsResponse(
         version=catalog["version"],
         champions=[
-            ChampionMapping(name=name, ddragon_key=key, tags=catalog["tags"].get(key, []))
+            ChampionMapping(name=name, ddragon_key=key, tags=catalog["tags"].get(key, []), picked=name in modelled)
             for name in _store["champion_names"]
             for key in [_store["grid_to_ddragon"].get(name)]
         ],

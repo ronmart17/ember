@@ -15,7 +15,7 @@ Two evaluation schemes:
 Metrics per player-game:
 - Top-1/3/5 pick hit rate
 - Log-loss
-- Calibration (10 bins)
+- Calibration, over every champion offered a chance and not only the one picked
 
 Compare against baselines: global popularity, player most-played.
 Report 95% bootstrap CIs (by series) and sample sizes.
@@ -24,6 +24,7 @@ Results split by game number (G1..G5).
 
 from __future__ import annotations
 
+import itertools
 import logging
 import math
 import time
@@ -47,6 +48,7 @@ WALK_FORWARD_START = "2025-07-01T00:00:00Z"
 REFIT_INTERVAL_DAYS = 14
 N_BOOTSTRAP = 1000
 CI_LEVEL = 0.95
+CALIBRATION_EDGES = (0.0, 0.02, 0.05, 0.1, 0.15, 0.2, 0.3, 0.5, 1.0)
 
 PredictionMode = Literal["naive", "series_aware", "in_draft"]
 
@@ -225,6 +227,9 @@ def _evaluate_model(
             "game_number": int(game.get("game_number", 0)),
             "player_id": pid,
             "champion": champ,
+            "champion_index": cidx,
+            "proba": proba.astype(np.float32),
+            "started_at": game["started_at"],
             "rank": rank,
             "p_actual": p_actual,
             "log_loss": -math.log(p_actual),
@@ -244,10 +249,10 @@ def _aggregate_metrics(results: list[dict]) -> dict[str, Any]:
     n = len(results)
     return {
         "n": n,
-        "top1": round(sum(r["top1"] for r in results) / n, 4),
-        "top3": round(sum(r["top3"] for r in results) / n, 4),
-        "top5": round(sum(r["top5"] for r in results) / n, 4),
-        "log_loss": round(sum(r["log_loss"] for r in results) / n, 4),
+        "top1": sum(r["top1"] for r in results) / n,
+        "top3": sum(r["top3"] for r in results) / n,
+        "top5": sum(r["top5"] for r in results) / n,
+        "log_loss": sum(r["log_loss"] for r in results) / n,
     }
 
 
@@ -295,30 +300,35 @@ def _bootstrap_ci(
     return (lo, hi)
 
 
-def _calibration(results: list[dict], n_bins: int = 10) -> list[dict]:
-    """Compute calibration: group by predicted probability bin, compare to hit rate."""
+def _calibration(results: list[dict]) -> list[dict]:
+    """Of all champions given a chance in each range, how many were really picked."""
     if not results:
         return []
-
-    bins: list[list[dict]] = [[] for _ in range(n_bins)]
-    for r in results:
-        b = min(int(r["p_actual"] * n_bins), n_bins - 1)
-        bins[b].append(r)
+    proba = np.stack([r["proba"] for r in results])
+    picked = np.zeros(proba.shape, dtype=bool)
+    picked[np.arange(len(results)), [r["champion_index"] for r in results]] = True
 
     cal = []
-    for i, b_rows in enumerate(bins):
-        if not b_rows:
+    for low, high in itertools.pairwise(CALIBRATION_EDGES):
+        inside = (proba >= low) & ((proba < high) | (high == 1.0))
+        if not inside.any():
             continue
-        mean_pred = sum(r["p_actual"] for r in b_rows) / len(b_rows)
-        actual_hit = sum(r["top1"] for r in b_rows) / len(b_rows)
         cal.append({
-            "bin": i,
-            "bin_range": f"{i / n_bins:.1f}-{(i + 1) / n_bins:.1f}",
-            "mean_predicted": round(mean_pred, 4),
-            "actual_hit_rate": round(actual_hit, 4),
-            "count": len(b_rows),
+            "low": low,
+            "high": high,
+            "mean_predicted": float(proba[inside].mean()),
+            "observed": float(picked[inside].mean()),
+            "count": int(inside.sum()),
+            "picks": int(picked[inside].sum()),
         })
     return cal
+
+
+def _summarize(results: list[dict], rng: np.random.Generator) -> dict[str, Any]:
+    return {
+        "overall": _aggregate_metrics(results),
+        "ci_95": {m: _bootstrap_ci(results, m, rng) for m in ("top1", "top3", "top5", "log_loss")},
+    }
 
 
 def _evaluate_all_modes(
@@ -343,24 +353,10 @@ def _evaluate_all_modes(
                 series_burn_map=series_burn_map,
                 in_draft_map=in_draft_map,
             )
-            metrics = _aggregate_metrics(pick_results)
-            by_gn = _aggregate_by_game_number(pick_results)
-            calibration = _calibration(pick_results)
-            ci_top1 = _bootstrap_ci(pick_results, "top1", rng)
-            ci_top3 = _bootstrap_ci(pick_results, "top3", rng)
-            ci_top5 = _bootstrap_ci(pick_results, "top5", rng)
-            ci_ll = _bootstrap_ci(pick_results, "log_loss", rng)
-
             all_results[key] = {
-                "overall": metrics,
-                "by_game_number": by_gn,
-                "calibration": calibration,
-                "ci_95": {
-                    "top1": ci_top1,
-                    "top3": ci_top3,
-                    "top5": ci_top5,
-                    "log_loss": ci_ll,
-                },
+                **_summarize(pick_results, rng),
+                "by_game_number": _aggregate_by_game_number(pick_results),
+                "calibration": _calibration(pick_results),
             }
 
     return all_results
@@ -531,25 +527,21 @@ def run_walk_forward_backtest(
     final_results: dict[str, dict[str, Any]] = {}
     for key in result_keys:
         pick_results = all_pick_results[key]
-        metrics = _aggregate_metrics(pick_results)
-        by_gn = _aggregate_by_game_number(pick_results)
-        calibration = _calibration(pick_results)
-        ci_top1 = _bootstrap_ci(pick_results, "top1", rng)
-        ci_top3 = _bootstrap_ci(pick_results, "top3", rng)
-        ci_top5 = _bootstrap_ci(pick_results, "top5", rng)
-        ci_ll = _bootstrap_ci(pick_results, "log_loss", rng)
-
         final_results[key] = {
-            "overall": metrics,
-            "by_game_number": by_gn,
-            "calibration": calibration,
-            "ci_95": {
-                "top1": ci_top1,
-                "top3": ci_top3,
-                "top5": ci_top5,
-                "log_loss": ci_ll,
-            },
+            **_summarize(pick_results, rng),
+            "by_game_number": _aggregate_by_game_number(pick_results),
+            "calibration": _calibration(pick_results),
         }
+
+    # The settings were tuned on data before this date, so only later series are fully unseen
+    later = {
+        key: [r for r in rows if r["started_at"] >= TRAIN_TEST_SPLIT_DATE] for key, rows in all_pick_results.items()
+    }
+    after_tuning = {
+        "since": TRAIN_TEST_SPLIT_DATE,
+        "series": len({r["series_id"] for r in later[result_keys[0]]}),
+        "results": {key: _summarize(rows, rng) for key, rows in later.items()},
+    } if later[result_keys[0]] else None
 
     elapsed = time.perf_counter() - t0
     total_series = sum(len(w) for w in refit_windows)
@@ -563,6 +555,7 @@ def run_walk_forward_backtest(
         "total_player_games": total_pg,
         "total_refits": total_refits,
         "results": final_results,
+        "after_tuning": after_tuning,
         "elapsed_s": round(elapsed, 1),
         "params": {"half_life": half_life, "alpha": alpha},
         "modes": modes,

@@ -54,8 +54,8 @@ export function TeamReport(props: TeamReportProps) {
 }
 
 function Report({ side, heading, team }: TeamReportProps & { team: TeamSummary }) {
-  const { config, setWindow } = useSeries()
-  const { burned, dateFrom, dateTo } = config
+  const { config, burned, setWindow } = useSeries()
+  const { dateFrom, dateTo } = config
   const window = { dateFrom, dateTo }
   const pools = usePools(team.team_id, window)
   const predictions = usePredictions(team.team_id, burned)

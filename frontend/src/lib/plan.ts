@@ -1,0 +1,35 @@
+import type { SimulateResponse, TeamKey } from './types'
+
+/** Two players this close (in comfort champions) cannot be told apart as the tightest */
+const CLOSE = 0.5
+
+/** Who has the fewest comfort champions left when the last game starts, as a margin note. */
+export function tightestPool(plan: Pick<SimulateResponse, 'pool_health'>, team: TeamKey) {
+  const ranked = plan.pool_health
+    .filter((p) => p.team === team && p.games.length > 0)
+    .map((player) => ({ player, end: player.games.at(-1)! }))
+    .sort((a, b) => a.end.comfort_left - b.end.comfort_left)
+  if (ranked.length === 0) return null
+
+  const [first, second] = ranked
+  const name = first.player.player_name
+  if (first.player.comfort_total === 0) return { ...first, note: `${name} has no comfort picks to begin with` }
+
+  const left = Math.round(first.end.comfort_left)
+  const picks = `${left || 'no'} comfort ${left === 1 ? 'pick' : 'picks'} left`
+  // With one game to go nobody runs out any more
+  const claim =
+    first.player.games.length > 1
+      ? `${name} runs out first: ${picks} by game ${first.end.game}`
+      : `${name} has the fewest options: ${picks} for game ${first.end.game}`
+  const tied = second && second.end.comfort_left - first.end.comfort_left < CLOSE
+  return { ...first, note: tied ? `${claim}, ${second.player.player_name} close behind` : claim }
+}
+
+/** The game where the plan adds most comfort picks. Null with one game left, or if it never adds a point. */
+export function biggestGain({ comfort_by_game: games }: Pick<SimulateResponse, 'comfort_by_game'>) {
+  if (games.length < 2) return null
+  const gain = (g: (typeof games)[number]) => g.with_plan - g.without_plan
+  const best = games.reduce((a, b) => (gain(b) > gain(a) ? b : a))
+  return gain(best) >= 0.01 ? best : null
+}

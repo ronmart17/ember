@@ -1,11 +1,12 @@
 import { useQuery } from '@tanstack/react-query'
 import { useMemo } from 'react'
 import { api, type DateWindow } from './api'
-import type { ChampionsResponse } from './types'
+import type { ChampionsResponse, SimulateRequest } from './types'
 
 export const useTeams = () => useQuery({ queryKey: ['teams'], queryFn: api.getTeams })
 export const useDataInfo = () => useQuery({ queryKey: ['info'], queryFn: api.getDataInfo })
 export const useModelQuality = () => useQuery({ queryKey: ['model-quality'], queryFn: api.getModelQuality })
+export const useBacktest = (enabled: boolean) => useQuery({ queryKey: ['backtest'], queryFn: api.getBacktest, enabled })
 export const useMetaPulse = () => useQuery({ queryKey: ['meta-pulse'], queryFn: api.getMetaPulse })
 export const usePatchWeight = () => useQuery({ queryKey: ['patch-weight'], queryFn: api.getPatchWeight })
 export const useFearlessEffect = () => useQuery({ queryKey: ['fearless'], queryFn: api.getFearlessEffect })
@@ -27,6 +28,19 @@ export const usePredictions = (teamId: string, burned: string[]) =>
     placeholderData: (previous) => (previous?.team_id === teamId ? previous : undefined),
   })
 
+/** Null while a series is not ready to simulate, or has no games left. */
+export const useSimulation = (request: SimulateRequest | null) =>
+  useQuery({
+    queryKey: ['simulate', request?.our_team_id, request?.opponent_team_id, request],
+    queryFn: () => api.simulate(request!),
+    enabled: request !== null,
+    // Keep the plan readable while a change is simulated, but never another pairing's
+    placeholderData: (previous, query) =>
+      query?.queryKey[1] === request?.our_team_id && query?.queryKey[2] === request?.opponent_team_id
+        ? previous
+        : undefined,
+  })
+
 /** Icon URL from the API's Data Dragon mapping, or null when the champion has no known key. */
 export function championIconUrl(catalog: ChampionsResponse, name: string): string | null {
   const key = catalog.champions.find((c) => c.name === name)?.ddragon_key
@@ -40,6 +54,7 @@ export function useChampions() {
     () => ({
       isPending,
       names: data?.champions.map((c) => c.name) ?? [],
+      neverPicked: data?.champions.filter((c) => !c.picked).map((c) => c.name) ?? [],
       iconUrl: (name: string) => (data ? championIconUrl(data, name) : null),
     }),
     [data, isPending],

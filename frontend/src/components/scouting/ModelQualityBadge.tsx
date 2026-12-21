@@ -14,7 +14,8 @@ export function ModelQualityBadge() {
       content={
         measured ? (
           <>
-            How often the real pick was in the model's top 5. The baseline is each player's most-played champions. Both
+            How often the real pick was in the model's top 5, predicting before the draft starts, as on this sheet. The
+            baseline is each player's most-played champions. Both
             skip champions already burned in the series, so the comparison is like for like. {q.series} series since{' '}
             {q.start_date && formatDate(q.start_date)}.
           </>
@@ -26,7 +27,7 @@ export function ModelQualityBadge() {
       <Link to="/credibility" className="text-soft underline decoration-rule-strong underline-offset-4 hover:text-graphite">
         {measured ? (
           <>
-            Top-5 hit rate <strong className="text-graphite">{percent(q.ember_top5!, 1)}</strong> vs{' '}
+            Pre-draft top-5 hit rate <strong className="text-graphite">{percent(q.ember_top5!, 1)}</strong> vs{' '}
             <strong className="text-graphite">{percent(q.baseline_top5!, 1)}</strong> (most-played baseline), n=
             {q.n.toLocaleString('en-US')}
           </>

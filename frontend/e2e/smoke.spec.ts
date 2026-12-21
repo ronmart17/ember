@@ -54,11 +54,96 @@ test('setup to scouting to our pool', async ({ page }) => {
   await expectClean(page)
 })
 
-test('unfinished screens are visible but disabled, credibility is reachable from the badge', async ({ page }) => {
+const STORED = { teamIds: { our: 'SYN-T01', opponent: 'SYN-T02' }, bestOf: 3 }
+const startSeries = (page: Page) =>
+  page.addInitScript((s) => {
+    if (!localStorage.getItem('ember.series')) localStorage.setItem('ember.series', s)
+  }, JSON.stringify(STORED))
+
+test('simulator plans every game and answers what-ifs', async ({ page }) => {
+  await startSeries(page)
+  await page.goto('/simulator')
+  for (const game of [1, 2, 3]) {
+    const sheet = page.getByRole('region', { name: `Game ${game}`, exact: true })
+    await expect(sheet.getByText('Ban', { exact: true }).first()).toBeVisible()
+    await expect(sheet.getByText(game % 2 ? 'Blue side' : 'Red side')).toBeVisible()
+  }
+  await expect(page.getByRole('region', { name: 'Pool health' }).locator('tbody')).toHaveCount(2)
+  await expect(page.getByRole('region', { name: 'Pool health' }).locator('.note')).toHaveCount(2)
+  const heights = await page
+    .getByRole('region', { name: /^Game \d$/ })
+    .evaluateAll((sheets) => sheets.map((s) => s.getBoundingClientRect().height))
+  expect(new Set(heights).size).toBe(1)
+  await expectClean(page)
+
+  await page.getByRole('button', { name: 'What if' }).click()
+  const drawer = page.getByRole('region', { name: 'What if' })
+  await drawer.getByRole('group', { name: 'Game', exact: true }).getByRole('button', { name: 'Game 2' }).click()
+  await drawer.getByRole('button', { name: 'Choose champion' }).click()
+  await page.getByRole('listbox').getByRole('option').first().click()
+  const second = page.getByRole('region', { name: 'Game 2', exact: true })
+  await expect(second.getByText(/What if .* picks/)).toBeVisible()
+  await expect(page.getByText(/Blue figures are the change/)).toBeVisible()
+
+  await drawer.getByRole('group', { name: 'Side in game 1' }).getByRole('button', { name: 'Red side' }).click()
+  await expect(page.getByRole('region', { name: 'Game 1', exact: true }).getByText('Red side')).toBeVisible()
+
+  await drawer.getByRole('button', { name: 'Add change' }).click()
+  await page.getByRole('listbox').getByRole('option').nth(3).click()
+  await expect(page.getByText(/buffed in .*, adjusted up/)).toBeVisible()
+  await second.getByRole('button', { name: /Remove what-if/ }).click()
+  await expect(second.getByText(/What if/)).toHaveCount(0)
+  await expectClean(page)
+})
+
+async function enterGame(page: Page, game: number, winner: string) {
+  await expect(page.getByRole('heading', { name: `Game ${game}`, level: 1 })).toBeVisible()
+  const teams = page.getByRole('table').filter({ hasText: 'Pool left' })
+  for (const [team, lane] of [0, 1].flatMap((t) => [0, 1, 2, 3, 4].map((l) => [t, l]))) {
+    await teams.nth(team).locator('tbody tr').nth(lane).getByRole('button').first().click()
+  }
+  await page.getByRole('group', { name: 'Winner' }).getByRole('button', { name: winner }).click()
+  await page.getByRole('button', { name: `Cross off game ${game}` }).click()
+}
+
+test('live series crosses off, survives a reload, undoes and ends', async ({ page }) => {
+  await startSeries(page)
+  await page.goto('/live')
+  await enterGame(page, 1, 'Phoenix Rising')
+  const board = page.getByRole('region', { name: 'Burned this series' })
+  await expect(board.locator('s')).toHaveCount(10)
+  await expect(page.getByRole('region', { name: 'Plan for game 2' }).getByText('Ban', { exact: true }).first()).toBeVisible()
+  await expectClean(page)
+
+  await page.reload()
+  await expect(board.locator('s')).toHaveCount(10)
+  await page.getByRole('button', { name: 'Undo game 1' }).click()
+  await expect(board.locator('s')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Cross off game 1' }).click()
+  await enterGame(page, 2, 'Phoenix Rising')
+  await expect(page.getByRole('heading', { name: 'Series over' })).toBeVisible()
+  await expect(page.getByText(/Phoenix Rising won 2 to 0/)).toBeVisible()
+  await expect(board.locator('s')).toHaveCount(20)
+
+  await page.getByRole('link', { name: 'Simulator' }).click()
+  await expect(page.getByText('This series is over')).toBeVisible()
+  await page.getByRole('link', { name: 'Live' }).click()
+  await page.getByRole('button', { name: 'Start over' }).click()
+  await page.getByRole('button', { name: 'Erase and start over' }).click()
+  await expect(page.getByRole('heading', { name: 'Game 1', level: 1 })).toBeVisible()
+  await expectClean(page)
+})
+
+test('reduced motion crosses off at once', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await startSeries(page)
+  await page.goto('/live')
+  await enterGame(page, 1, 'Dire Wolves')
+  await expect(page.getByRole('heading', { name: 'Game 2', level: 1 })).toBeVisible({ timeout: 1000 })
+})
+
+test('credibility is reachable from the badge', async ({ page }) => {
   await page.goto('/scout/SYN-T02')
-  const nav = page.getByRole('navigation', { name: 'Main' })
-  await expect(nav.getByText('Coming soon')).toHaveCount(3)
-  await expect(nav.getByRole('link', { name: 'Simulator' })).toHaveCount(0)
   await page.getByRole('link', { name: 'Model accuracy' }).click()
   await expect(page.getByRole('heading', { name: 'Model credibility' })).toBeVisible()
   await expectClean(page)

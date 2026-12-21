@@ -214,13 +214,64 @@ class TestModelQualityEndpoint:
         assert data["ember_top5"] is None
 
 
+SERIES = {"our_team_id": "SYN-T01", "opponent_team_id": "SYN-T02", "best_of": 5, "n_sims": 200}
+
+
 class TestSimulateEndpoint:
-    def test_simulate_uses_current_lineup(self, client):
-        resp = client.post("/api/simulate", json={
-            "blue_team_id": "SYN-T01", "red_team_id": "SYN-T02", "best_of": 3, "n_sims": 50,
-        })
-        assert resp.status_code == 200
-        assert resp.json()["n_sims"] == 50
+    def _post(self, client, **changes):
+        return client.post("/api/simulate", json=SERIES | changes)
+
+    def test_prediction_marks_the_five_who_play(self, client):
+        players = client.get("/api/teams/SYN-T01/predictions").json()["players"]
+        assert sum(p["in_lineup"] for p in players) == 5
+        assert all(p["pool_left"] == 1 for p in players)
+
+    def _player(self, client):
+        return client.get("/api/teams/SYN-T01/predictions").json()["players"][0]
+
+    def test_plan_for_every_game_left(self, client):
+        data = self._post(client, next_game=3).json()
+        assert [g["game"] for g in data["games"]] == [3, 4, 5]
+        assert [g["our_side"] for g in data["games"]] == ["blue", "red", "blue"]
+        assert all(g["items"] for g in data["games"])
+        assert len(data["pool_health"]) == 10
+        for p in data["pool_health"]:
+            left = [g["pool_left"] for g in p["games"]]
+            assert left == sorted(left, reverse=True)
+            assert all(0 <= x <= 1.0001 for x in left)
+        for b in data["burned_before_last"]:
+            assert 0 <= b["by_us"] + b["by_them"] <= 1
+
+    def test_lock_changes_the_result(self, client):
+        player = self._player(client)
+        lock = {"game": 1, "team": "our", "action": "pick", "player_id": player["player_id"],
+                "champion": player["predictions"][0]["champion"]}
+        assert self._post(client, locks=[lock]).json()["pool_health"] != self._post(client).json()["pool_health"]
+
+    def test_impossible_locks_are_refused(self, client):
+        player = self._player(client)
+        champ = player["predictions"][0]["champion"]
+        lock = {"game": 1, "team": "our", "action": "pick", "player_id": player["player_id"], "champion": champ}
+        ban = {"game": 2, "team": "our", "action": "ban", "champion": champ}
+        assert self._post(client, locks=[lock], burned=[champ]).status_code == 422
+        assert self._post(client, locks=[lock, {**lock, "game": 2}]).status_code == 422
+        assert self._post(client, locks=[lock, ban]).status_code == 422
+        assert self._post(client, locks=[ban, lock]).status_code == 422
+        assert self._post(client, locks=[lock], next_game=2).status_code == 422
+        assert self._post(client, locks=[{**lock, "player_id": "nobody"}]).status_code == 422
+
+    def test_patch_changes_are_reported(self, client):
+        champ = self._player(client)["predictions"][0]["champion"]
+        change = {"champion": champ, "direction": "buff", "strength": "strong"}
+        data = self._post(client, patch_changes=[change]).json()
+        assert data["adjustments"][0]["champion"] == champ
+        assert 1 < data["adjustments"][0]["multiplier"] <= 1.3
+
+    def test_bad_requests(self, client):
+        assert self._post(client, opponent_team_id="nope").status_code == 404
+        assert self._post(client, opponent_team_id="SYN-T01").status_code == 422
+        assert self._post(client, best_of=3, next_game=4).status_code == 422
+        assert self._post(client, burned=["Not a champion"]).status_code == 422
 
 
 def test_all_routes_live_under_api(client):

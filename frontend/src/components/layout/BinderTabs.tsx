@@ -2,24 +2,18 @@ import { useSeries } from '@/lib/series-context'
 import { cn } from '@/lib/utils'
 import { NavLink } from 'react-router-dom'
 
-interface Tab {
-  label: string
-  /** Omitted for screens that do not exist yet */
-  to?: string
-}
-
 const tabClass = 'relative block rounded-l-sm border border-r-0 py-2 pr-3 pl-3.5'
 
 /** Sheet dividers: the open one joins the paper, the rest sit behind it. */
 export function BinderTabs() {
   const { teams } = useSeries()
-  const tabs: Tab[] = [
+  const tabs = [
     { label: 'Setup', to: '/' },
     { label: 'Scouting', to: `/scout/${teams.opponent?.team_id ?? ''}` },
     { label: 'Our pool', to: `/pool/${teams.our?.team_id ?? ''}` },
-    { label: 'Simulator' },
-    { label: 'Live' },
-    { label: 'Credibility' },
+    { label: 'Simulator', to: '/simulator' },
+    { label: 'Live', to: '/live' },
+    { label: 'Credibility', to: '/credibility' },
     { label: 'About', to: '/about' },
   ]
 
@@ -39,34 +33,23 @@ export function BinderTabs() {
         </span>
       </p>
       <nav aria-label="Main" className="mt-6 space-y-1.5">
-        {tabs.map(({ label, to }) =>
-          to ? (
-            <NavLink
-              key={label}
-              to={to}
-              end={to === '/'}
-              className={({ isActive }) =>
-                cn(
-                  tabClass,
-                  isActive
-                    ? 'z-10 -mr-px border-rule-strong bg-sheet font-semibold'
-                    : 'ml-2 border-rule-strong bg-tab hover:ml-1',
-                )
-              }
-            >
-              {label}
-            </NavLink>
-          ) : (
-            <div
-              key={label}
-              aria-disabled="true"
-              className={cn(tabClass, 'ml-2 cursor-not-allowed border-dashed border-rule-strong py-1.5 text-soft')}
-            >
-              {label}
-              <span className="block text-xs leading-4">Coming soon</span>
-            </div>
-          ),
-        )}
+        {tabs.map(({ label, to }) => (
+          <NavLink
+            key={label}
+            to={to}
+            end={to === '/'}
+            className={({ isActive }) =>
+              cn(
+                tabClass,
+                isActive
+                  ? 'z-10 -mr-px border-rule-strong bg-sheet font-semibold'
+                  : 'ml-2 border-rule-strong bg-tab hover:ml-1',
+              )
+            }
+          >
+            {label}
+          </NavLink>
+        ))}
       </nav>
     </div>
   )

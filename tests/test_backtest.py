@@ -59,15 +59,17 @@ class TestCalibration:
     def test_empty(self):
         assert _calibration([]) == []
 
-    def test_basic_calibration(self):
-        results = [
-            {"p_actual": 0.9, "top1": 1},
-            {"p_actual": 0.8, "top1": 1},
-            {"p_actual": 0.1, "top1": 0},
-            {"p_actual": 0.05, "top1": 0},
+    def test_counts_every_champion_offered(self):
+        rows = [
+            {"proba": np.array([0.4, 0.35, 0.25, 0.0]), "champion_index": 0},
+            {"proba": np.array([0.4, 0.35, 0.25, 0.0]), "champion_index": 2},
         ]
-        cal = _calibration(results, n_bins=10)
-        assert len(cal) > 0
-        for entry in cal:
-            assert 0 <= entry["actual_hit_rate"] <= 1
-            assert entry["count"] > 0
+        by_low = {b["low"]: b for b in _calibration(rows)}
+        assert (by_low[0.3]["count"], by_low[0.3]["picks"], by_low[0.3]["observed"]) == (4, 1, 0.25)
+        assert abs(by_low[0.3]["mean_predicted"] - 0.375) < 1e-9
+        assert (by_low[0.2]["count"], by_low[0.2]["picks"]) == (2, 1)
+        assert by_low[0.0]["observed"] == 0
+        assert sum(b["picks"] for b in by_low.values()) == len(rows)
+
+    def test_certainty_is_counted(self):
+        assert _calibration([{"proba": np.array([1.0, 0.0]), "champion_index": 0}])[-1]["observed"] == 1.0

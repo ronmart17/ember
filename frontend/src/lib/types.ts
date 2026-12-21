@@ -129,6 +129,8 @@ export interface ChampionMapping {
   /** null: no icon known. Never derive a key from the name. */
   ddragon_key: string | null;
   tags: string[];
+  /** False for champions only ever banned: the model cannot place them */
+  picked: boolean;
 }
 
 export interface ChampionsResponse {
@@ -165,10 +167,16 @@ export interface HeadToHead {
 
 export interface PlayerPrediction {
   player_id: string;
+  player_name: string;
+  role: string;
+  /** One of the current five */
+  in_lineup: boolean;
   total_games: number;
   effective_games: number;
   predictions: { champion: string; probability: number }[];
   last_series_picks: { champion: string; game_number: number }[];
+  /** Share of their usual picks not burned in this series */
+  pool_left: number;
   note: string | null;
   note_detail: string | null;
 }
@@ -187,4 +195,109 @@ export interface PredictionsResponse {
   alpha: number;
   latest_series: LatestSeries | null;
   players: PlayerPrediction[];
+}
+
+export type MapSide = 'blue' | 'red';
+export type TeamKey = 'our' | 'opponent';
+
+export interface LockedAction {
+  game: number;
+  team: TeamKey;
+  action: 'pick' | 'ban';
+  champion: string;
+  /** Picks only */
+  player_id?: string;
+}
+
+export interface PatchChange {
+  champion: string;
+  direction: 'buff' | 'nerf';
+  strength: 'light' | 'strong';
+}
+
+export interface SimulateRequest {
+  our_team_id: string;
+  opponent_team_id: string;
+  best_of: 3 | 5;
+  next_game: number;
+  our_sides: Record<number, MapSide>;
+  burned: string[];
+  locks: LockedAction[];
+  patch_changes: PatchChange[];
+}
+
+export interface PlanItem {
+  type: 'burn' | 'save' | 'ban';
+  champion: string;
+  player_id: string;
+  player_name: string;
+  reason: string;
+  detail: string;
+}
+
+export interface GamePlan {
+  game: number;
+  our_side: MapSide;
+  items: PlanItem[];
+}
+
+export interface PlayerPoolHealth {
+  player_id: string;
+  player_name: string;
+  role: string;
+  team: TeamKey;
+  comfort_total: number;
+  games: { game: number; pool_left: number; comfort_left: number; at_least_3: number }[];
+}
+
+export interface SimulateResponse {
+  n_sims: number;
+  elapsed_s: number;
+  patch: string;
+  games: GamePlan[];
+  pool_health: PlayerPoolHealth[];
+  burned_before_last: { champion: string; by_us: number; by_them: number }[];
+  comfort_with_plan: number;
+  comfort_without_plan: number;
+  comfort_by_game: { game: number; with_plan: number; without_plan: number }[];
+  adjustments: { champion: string; direction: 'buff' | 'nerf'; multiplier: number; games_seen: number }[];
+}
+
+export type PredictionMode = 'naive' | 'series_aware' | 'in_draft';
+export type Method = 'ember' | 'player_most_played' | 'global_popularity';
+
+export interface Metrics {
+  n: number;
+  top1: number;
+  top3: number;
+  top5: number;
+  log_loss: number;
+}
+
+interface MeasuredResult {
+  overall: Metrics;
+  ci_95: { top5: [number, number] };
+}
+
+export interface BacktestSection {
+  results: Record<
+    `${Method}__${PredictionMode}`,
+    MeasuredResult & {
+      by_game_number: Record<string, Metrics>;
+      calibration: { low: number; high: number; mean_predicted: number; observed: number; count: number; picks: number }[];
+    }
+  >;
+  start_date: string | null;
+  split_date: string | null;
+  total_series: number | null;
+  after_tuning: {
+    since: string;
+    series: number;
+    results: Record<`${Method}__${PredictionMode}`, MeasuredResult>;
+  } | null;
+}
+
+export interface BacktestResponse {
+  holdout: BacktestSection;
+  walk_forward: BacktestSection;
 }

@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from pydantic import BaseModel
+from typing import Literal
+
+from pydantic import BaseModel, Field
 
 # ---------------------------------------------------------------------------
 # Teams
@@ -72,10 +74,14 @@ class RecentPick(BaseModel):
 
 class PlayerPrediction(BaseModel):
     player_id: str
+    player_name: str
+    role: str
+    in_lineup: bool  # one of the current five
     total_games: int
     effective_games: float  # recency-weighted sample behind the prediction
     predictions: list[ChampionPrediction]
     last_series_picks: list[RecentPick]
+    pool_left: float  # share of their usual picks not burned in this series
     note: str | None = None  # margin note, only when something stands out
     note_detail: str | None = None  # the counts behind it
 
@@ -165,6 +171,7 @@ class FearlessEffect(BaseModel):
 class ChampionMapping(BaseModel):
     name: str
     ddragon_key: str | None  # None: no icon known, show initials
+    picked: bool = True  # False: only ever banned, so the model cannot place it
     tags: list[str] = []
 
 
@@ -246,52 +253,101 @@ class ModelQuality(BaseModel):
 # Simulation (Phase 2)
 # ---------------------------------------------------------------------------
 
+Side = Literal["blue", "red"]
+TeamName = Literal["our", "opponent"]
+
+
+class LockedAction(BaseModel):
+    game: int = Field(ge=1, le=5)
+    team: TeamName
+    action: Literal["pick", "ban"]
+    champion: str
+    player_id: str | None = None  # required for picks
+
+
+class PatchChange(BaseModel):
+    """Coach input, not validated."""
+
+    champion: str
+    direction: Literal["buff", "nerf"]
+    strength: Literal["light", "strong"]
+
+
 class SimulateRequest(BaseModel):
-    blue_team_id: str
-    red_team_id: str
-    best_of: int = 5
-    n_sims: int = 5000
+    our_team_id: str
+    opponent_team_id: str
+    best_of: Literal[3, 5] = 5
+    next_game: int = Field(default=1, ge=1, le=5)
+    our_sides: dict[int, Side] = {}  # by game; blue in odd games unless stated
+    burned: list[str] = []
+    locks: list[LockedAction] = []
+    patch_changes: list[PatchChange] = []
+    n_sims: int = Field(default=5000, ge=100, le=10000)
     seed: int | None = 42
-    pre_burned: list[str] = []
-    locked_games: dict[int, dict[int, list[str]]] = {}  # {game_num: {seq: [action, champ]}}
 
 
-class PoolHealthEntry(BaseModel):
-    mean_available: float
-    pct_gte_3: float
-    pct_gte_5: float
-
-
-class BurnProbEntry(BaseModel):
+class PlanItem(BaseModel):
+    type: Literal["burn", "save", "ban"]
     champion: str
-    probability: float
-
-
-class Recommendation(BaseModel):
-    type: str  # "save" / "burn" / "ban"
-    champion: str
+    player_id: str  # ours for burn and save, theirs for ban
+    player_name: str
     reason: str
-    player: str | None = None
-    role: str | None = None
-    propensity: float | None = None
-    late_burn_prob: float | None = None
-    burn_probability_g1: float | None = None
-    target_player: str | None = None
-    target_role: str | None = None
-    opponent_propensity: float | None = None
-    opponent_pool_depth: int | None = None
+    detail: str
+
+
+class GamePlan(BaseModel):
+    game: int
+    our_side: Side
+    items: list[PlanItem]
+
+
+class PoolAtGame(BaseModel):
+    game: int
+    pool_left: float  # share of the player's usual picks not burned when the game starts
+    comfort_left: float  # comfort champions not burned, on average
+    at_least_3: float  # chance of 3 or more comfort champions left
+
+
+class PlayerPoolHealth(BaseModel):
+    player_id: str
+    player_name: str
+    role: str
+    team: TeamName
+    comfort_total: int
+    games: list[PoolAtGame]
+
+
+class BurnForecast(BaseModel):
+    champion: str
+    by_us: float
+    by_them: float
+
+
+class PatchAdjustment(BaseModel):
+    champion: str
+    direction: Literal["buff", "nerf"]
+    multiplier: float  # after fading
+    games_seen: int  # games on the patch with it picked or banned
+
+
+class ComfortAtGame(BaseModel):
+    game: int
+    with_plan: float
+    without_plan: float
 
 
 class SimulateResponse(BaseModel):
     n_sims: int
-    best_of: int
     seed: int | None
     elapsed_s: float
-    burn_probs: dict[int, list[BurnProbEntry]]
-    pool_health: dict[int, dict[str, PoolHealthEntry]]
-    recommendations: list[Recommendation]
-    role_fallbacks: int
-    role_fallback_rate: float
+    patch: str
+    games: list[GamePlan]
+    pool_health: list[PlayerPoolHealth]
+    burned_before_last: list[BurnForecast]  # likeliest first
+    comfort_with_plan: float  # share of our picks that are comfort champions
+    comfort_without_plan: float
+    comfort_by_game: list[ComfortAtGame]
+    adjustments: list[PatchAdjustment]
 
 
 # ---------------------------------------------------------------------------
@@ -314,11 +370,12 @@ class CIRange(BaseModel):
 
 
 class CalibrationBin(BaseModel):
-    bin: int
-    bin_range: str
+    low: float
+    high: float
     mean_predicted: float
-    actual_hit_rate: float
-    count: int
+    observed: float  # how often those champions were really picked
+    count: int  # player and champion pairs with a chance in this range
+    picks: int
 
 
 class ModelBacktestResult(BaseModel):
@@ -326,6 +383,19 @@ class ModelBacktestResult(BaseModel):
     by_game_number: dict[int, MetricsSummary]
     calibration: list[CalibrationBin]
     ci_95: CIRange
+
+
+class SubsetResult(BaseModel):
+    overall: MetricsSummary
+    ci_95: CIRange
+
+
+class AfterTuning(BaseModel):
+    """The same walk-forward, only on series later than the data the settings were chosen on."""
+
+    since: str
+    series: int
+    results: dict[str, SubsetResult]
 
 
 class BacktestSection(BaseModel):
@@ -341,6 +411,7 @@ class BacktestSection(BaseModel):
     total_series: int | None = None
     total_refits: int | None = None
     total_player_games: int | None = None
+    after_tuning: AfterTuning | None = None
 
 
 class BacktestResponse(BaseModel):

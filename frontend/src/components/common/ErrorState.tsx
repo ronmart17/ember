@@ -1,4 +1,5 @@
 import { Button } from '@/components/ui/button'
+import { REFUSED } from '@/lib/api'
 import { CircleAlert } from 'lucide-react'
 
 export function ErrorState({ title, error, onRetry }: { title: string; error: Error | null; onRetry: () => void }) {
@@ -8,7 +9,8 @@ export function ErrorState({ title, error, onRetry }: { title: string; error: Er
       <div>
         <h2 className="text-lg leading-6">{title}</h2>
         <p className="mt-0.5 text-soft">
-          {error?.message ?? 'Unknown error'}. Check that the Ember API is running, then try again.
+          {error?.message ?? 'Unknown error'}.
+          {error?.name !== REFUSED && ' Check that the Ember API is running, then try again.'}
         </p>
         <Button size="sm" className="mt-3" onClick={onRetry}>
           Try again
