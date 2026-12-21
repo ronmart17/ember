@@ -123,14 +123,14 @@ Palette (light only, no dark theme):
 - Rule `#D3DAE2` (grid and row rules, 1px) · Rule strong `#AEB8C4`
 - Graphite `#2A2E35` (all body text and opponent data) · Graphite soft `#5E6671` (secondary text)
 - Ballpoint blue `#1E4FD6` (our team, links, focus)
-- Marker red `#D3262B` — ONLY for Fearless burns (cross-outs, burned counts). Never decorative, never for errors.
+- Marker red `#D3262B` — ONLY for Fearless burns (cross-outs, burned counts) and the single hand-drawn underline of the "Ember" wordmark. Never decorative, never for errors, never for the red map side (use the text labels "Blue side" / "Red side" with a neutral tint).
 - Highlighter `#FFE36E` used at ~55% behind text, ONLY for the model's top prediction / signature picks.
 - Pencil green `#2F7D4F` for success states only.
 
 Type:
 - Headings and team/player names: Archivo (600–800, semi-condensed width). Big, tight tracking, sentence case.
 - Body and data: IBM Plex Sans with `font-variant-numeric: tabular-nums`. No monospace for labels.
-- Coach annotations only (recommendation reasons, scrim notes, "why" lines): Kalam, small, ballpoint blue, slightly rotated (-0.5deg) as if written in the margin. Never for UI controls or numbers.
+- Coach annotations only (recommendation reasons, scrim notes, "why" lines): Kalam, small, ballpoint blue, slightly rotated (-0.5deg) as if written in the margin. Notes may quote numbers from the data or the model. Never for UI controls or table figures.
 
 Layout and surfaces:
 - Sheets, not cards: square corners (radius 0–2px), 1px graphite or rule border, no shadows except a single 1px offset "paper" shadow on the sheet itself.

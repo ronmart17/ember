@@ -51,6 +51,7 @@ CHAMPION_MAP_JSON = "champion_map.json"
 PROPENSITY_PICKLE = "propensity_model.pkl"
 BACKTEST_PICKLE = "backtest_results.pkl"
 TUNING_PICKLE = "tuning_results.pkl"
+PATCH_WEIGHT_PICKLE = "patch_weight.pkl"
 
 # ---------------------------------------------------------------------------
 # Model defaults

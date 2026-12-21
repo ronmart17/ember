@@ -34,9 +34,11 @@ from backend.models import (
     GameNumberShare,
     HeadToHead,
     LatestSeries,
+    MetaPulse,
     MetricsSummary,
     ModelBacktestResult,
     ModelQuality,
+    PatchWeightResult,
     PlayerPool,
     PlayerPrediction,
     PoolHealthEntry,
@@ -51,6 +53,7 @@ from backend.models import (
 )
 from ember_data import champions as champion_data
 from ember_data import config
+from ember_data.patches import compute_meta_pulse, latest_patch
 from ember_data.pools import (
     compute_fearless_effect,
     compute_head_to_head,
@@ -113,6 +116,11 @@ def _load_grid_data() -> None:
         with open(tuning_path, "rb") as f:
             _store["tuning"] = pickle.load(f)
 
+    patch_weight_path = cache_dir / config.PATCH_WEIGHT_PICKLE
+    if patch_weight_path.exists():
+        with open(patch_weight_path, "rb") as f:
+            _store["patch_weight"] = pickle.load(f)
+
 
 def _load_synthetic_data() -> None:
     """Load synthetic demo data."""
@@ -160,6 +168,7 @@ def _prepare_model() -> None:
     player_roles = {pid: p.get("role", "unknown") for pid, p in pools.items()}
     _store["model"] = model.fit(rosters, games, player_roles, champion_index=champion_index)
     _store["histories"] = build_player_histories(rosters, games)
+    _store["meta_pulse"] = compute_meta_pulse(_store["drafts"], games)
     _store["bans_against"] = build_bans_against(_store["drafts"], games)
 
 
@@ -370,6 +379,7 @@ def get_team_predictions(
             [model.champion_index[i] for i in top],
             set(burned),
             _store["bans_against"].get(team_id, []),
+            _store["meta_pulse"],
         )
         players.append(PlayerPrediction(
             player_id=pid,
@@ -494,7 +504,20 @@ def get_data_info():
         total_champions=len(_store.get("characters", [])),
         first_game=min(g["started_at"] for g in games.values()),
         last_game=max(g["started_at"] for g in games.values()),
+        latest_patch=latest_patch(games),
     )
+
+
+@router.get("/meta/pulse", response_model=MetaPulse)
+def get_meta_pulse():
+    """Champions whose pick rate clearly moved with the current patch."""
+    return MetaPulse(**_store["meta_pulse"])
+
+
+@router.get("/meta/patch-weight", response_model=PatchWeightResult | None)
+def get_patch_weight():
+    """Whether weighting the current patch more improved the backtest. Null if never run."""
+    return _store.get("patch_weight")
 
 
 @router.get("/meta/model-quality", response_model=ModelQuality)

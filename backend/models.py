@@ -183,6 +183,48 @@ class DataInfo(BaseModel):
     total_champions: int
     first_game: str
     last_game: str
+    latest_patch: str
+
+
+class PulseChange(BaseModel):
+    champion: str
+    picks: int
+    rate: float
+    previous_picks: int
+    previous_rate: float
+    teams: int  # teams that picked it on the current patch
+
+
+class MetaPulse(BaseModel):
+    patch: str
+    games: int
+    teams: int
+    previous_patches: list[str]  # oldest first
+    previous_games: int
+    enough_data: bool
+    changes: list[PulseChange]  # clearest change first
+
+
+class PatchComparison(BaseModel):
+    top5: float
+    change: float
+    ci: list[float]
+    n: int
+
+
+class PatchTrial(BaseModel):
+    multiplier: float
+    tuning: dict[str, PatchComparison]  # by prediction mode
+    check: dict[str, PatchComparison]
+
+
+class PatchWeightResult(BaseModel):
+    kept: bool
+    best_multiplier: float
+    split_date: str
+    half_life: float
+    baseline: dict[str, dict[str, float]]
+    trials: list[PatchTrial]
 
 
 class ModelQuality(BaseModel):

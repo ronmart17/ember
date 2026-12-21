@@ -251,3 +251,11 @@ def test_burning_a_favourite_writes_a_note(client):
     after = client.get("/api/teams/SYN-T01/predictions", params={"burned": top}).json()["players"][0]
     assert after["note"].startswith(f"{top} gone: ")
     assert after["note_detail"]
+
+
+def test_patch_endpoints(client):
+    patch = client.get("/api/meta/info").json()["latest_patch"]
+    pulse = client.get("/api/meta/pulse").json()
+    assert pulse["patch"] == patch
+    assert pulse["games"] > 0
+    assert client.get("/api/meta/patch-weight").json() is None  # never measured on demo data

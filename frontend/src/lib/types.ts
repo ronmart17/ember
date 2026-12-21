@@ -79,6 +79,49 @@ export interface DataInfo {
   total_champions: number;
   first_game: string;
   last_game: string;
+  latest_patch: string;
+}
+
+export interface MetaPulse {
+  patch: string;
+  games: number;
+  teams: number;
+  /** Oldest first */
+  previous_patches: string[];
+  previous_games: number;
+  enough_data: boolean;
+  /** Clearest change first */
+  changes: {
+    champion: string;
+    picks: number;
+    rate: number;
+    previous_picks: number;
+    previous_rate: number;
+    teams: number;
+  }[];
+}
+
+export type MeasuredMode = 'series_aware' | 'in_draft';
+
+/** Rates and changes are fractions, not points */
+export interface PatchComparison {
+  top5: number;
+  change: number;
+  ci: [number, number];
+  n: number;
+}
+
+export interface PatchWeightResult {
+  kept: boolean;
+  best_multiplier: number;
+  split_date: string;
+  half_life: number;
+  baseline: Record<'tuning' | 'check', Record<MeasuredMode, number>>;
+  trials: {
+    multiplier: number;
+    tuning: Record<MeasuredMode, PatchComparison>;
+    check: Record<MeasuredMode, PatchComparison>;
+  }[];
 }
 
 export interface ChampionMapping {

@@ -245,8 +245,8 @@ def generate_synthetic_data(*, seed: int = 42) -> dict[str, Any]:
             else:
                 t2_wins += 1
 
-            patch = "14.24"
             started = series_date + timedelta(minutes=(game_number - 1) * 40)
+            patch = f"{started:%y}.{started.month}"  # one fictional patch a month
 
             t1_name = dict(_TEAMS)[t1]
             t2_name = dict(_TEAMS)[t2]

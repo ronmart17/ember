@@ -43,7 +43,7 @@ export function TopBar() {
               isDemo ? 'bg-graphite font-semibold text-sheet' : 'bg-sheet',
             )}
           >
-            {isDemo ? 'Demo data' : 'GRID data'}, {plural(info.total_games, 'game')}
+            {isDemo ? 'Demo data' : 'GRID data'} up to patch {info.latest_patch}, {plural(info.total_games, 'game')}
           </button>
         </Tip>
       ) : (

@@ -135,6 +135,12 @@
 - **What the human corrected:** the first notes were generic ("X is a regular pick") and had to say something a coach would not already know. A player with nothing unusual now gets no note.
 - **What the agent found on the way:** three Phase 2 faults that no screen shows yet. Burn probabilities add up past 100%, locked picks are ignored by the simulator, and the calibration table compares the wrong two numbers. They are first in line for Phase 4.
 
+### 2026-12-21 — Patch awareness
+- **Agent / model:** Claude Agent (Opus 5.6) via Claude Code
+- **What the human asked:** use the unused `patch` column: weigh the current patch more if it helps, show what moved in the meta, and say how recent the data is.
+- **What the agent produced:** an experiment with 7 weights, tuned on series before Mar 1, 2026 and checked on later ones; a "What moved on patch X" table with sample sizes; patch-based margin notes; the patch in the header.
+- **What we learned:** the patch weight did not help (best case −0.02 points where it was chosen, +0.07 after), so it is not in the model. The result is shown on Credibility anyway.
+
 ## Lessons learned
 - Compare models under identical conditions, including in the marketing line: a masked model against an unmasked baseline looks 7 points better than it is.
 - An interrupted agent session is recoverable if the plan and the human's corrections are written down. Keep them in the repo, not only in the chat.

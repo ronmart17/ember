@@ -1,4 +1,4 @@
-"""Entry point: python -m ember_model [--tune] [--backtest] [--simulate-timing]"""
+"""Entry point: python -m ember_model [--tune] [--backtest] [--patch-weight] [--simulate-timing]"""
 
 from __future__ import annotations
 
@@ -13,6 +13,7 @@ from ember_data.config import (
     BACKTEST_PICKLE,
     DRAFTS_PARQUET,
     GAMES_PARQUET,
+    PATCH_WEIGHT_PICKLE,
     POOLS_PICKLE,
     ROSTERS_PARQUET,
     TUNING_PICKLE,
@@ -77,6 +78,31 @@ def cmd_backtest(args):
         pickle.dump(result, f)
 
     _print_backtest(result)
+
+
+def cmd_patch_weight(args):
+    from ember_model.patch_weight import DECIDING_MODE, run_patch_weight_experiment
+
+    games, rosters, drafts, player_roles, _ = _load_cache()
+    cache = ensure_cache_dir()
+    with open(cache / TUNING_PICKLE, "rb") as f:
+        tuning = pickle.load(f)
+    result = run_patch_weight_experiment(
+        rosters, games, drafts, player_roles,
+        half_life=tuning["best_half_life"], alpha=tuning["best_alpha"],
+    )
+    with open(cache / PATCH_WEIGHT_PICKLE, "wb") as f:
+        pickle.dump(result, f)
+
+    print(f"\nChange in top-5 ({DECIDING_MODE}), in points. Tuned before {result['split_date'][:10]}, checked after.")
+    for t in result["trials"]:
+        tune, check = t["tuning"][DECIDING_MODE], t["check"][DECIDING_MODE]
+        print(
+            f"  x{t['multiplier']:<5} tuning {tune['change'] * 100:+.2f}   check {check['change'] * 100:+.2f} "
+            f"[{check['ci'][0] * 100:+.2f}, {check['ci'][1] * 100:+.2f}]"
+        )
+    print(f"Best x{result['best_multiplier']}: {'helps' if result['kept'] else 'does not help, left out'}"
+          f" ({result['elapsed_s']}s)")
 
 
 def cmd_simulate_timing(args):
@@ -213,14 +239,15 @@ def main():
     parser = argparse.ArgumentParser(description="Ember model: tuning, backtest, simulation timing")
     parser.add_argument("--tune", action="store_true", help="Run hyperparameter tuning")
     parser.add_argument("--backtest", action="store_true", help="Run holdout + walk-forward backtest")
+    parser.add_argument("--patch-weight", action="store_true", help="Test extra weight for the current patch")
     parser.add_argument("--simulate-timing", action="store_true", help="Run simulation timing benchmark")
     parser.add_argument("--all", action="store_true", help="Run everything")
     args = parser.parse_args()
 
     if args.all:
-        args.tune = args.backtest = args.simulate_timing = True
+        args.tune = args.backtest = args.patch_weight = args.simulate_timing = True
 
-    if not (args.tune or args.backtest or args.simulate_timing):
+    if not (args.tune or args.backtest or args.patch_weight or args.simulate_timing):
         parser.print_help()
         return
 
@@ -231,6 +258,10 @@ def main():
     if args.backtest:
         print("\n>>> Running backtest...")
         cmd_backtest(args)
+
+    if args.patch_weight:
+        print("\n>>> Running patch weight experiment...")
+        cmd_patch_weight(args)
 
     if args.simulate_timing:
         print("\n>>> Running simulation timing benchmark...")

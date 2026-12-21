@@ -9,6 +9,7 @@ import { useNavigate } from 'react-router-dom'
 import { DateField } from './DateField'
 import { FearlessTable } from './FearlessTable'
 import { HeadToHead } from './HeadToHead'
+import { MetaPulse } from './MetaPulse'
 import { TeamSelector } from './TeamSelector'
 
 export function SeriesSetup() {
@@ -129,8 +130,9 @@ export function SeriesSetup() {
           </Button>
         </div>
 
-        <div className="pl-10">
+        <div className="space-y-6 pl-10">
           <FearlessTable />
+          <MetaPulse />
         </div>
       </div>
 

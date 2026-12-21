@@ -6,6 +6,8 @@ import type { ChampionsResponse } from './types'
 export const useTeams = () => useQuery({ queryKey: ['teams'], queryFn: api.getTeams })
 export const useDataInfo = () => useQuery({ queryKey: ['info'], queryFn: api.getDataInfo })
 export const useModelQuality = () => useQuery({ queryKey: ['model-quality'], queryFn: api.getModelQuality })
+export const useMetaPulse = () => useQuery({ queryKey: ['meta-pulse'], queryFn: api.getMetaPulse })
+export const usePatchWeight = () => useQuery({ queryKey: ['patch-weight'], queryFn: api.getPatchWeight })
 export const useFearlessEffect = () => useQuery({ queryKey: ['fearless'], queryFn: api.getFearlessEffect })
 
 export const usePools = (teamId: string, window: DateWindow) =>

@@ -20,7 +20,7 @@ export function FearlessTable() {
         Every champion played is gone for both teams, so by game 5 most of the meta is off the table.
       </p>
       {data ? (
-        <table className="mt-4 w-full">
+        <table className="mt-2 w-full">
           <thead>
             <tr className="h-8 border-b border-graphite">
               <th className="w-20">Game</th>
@@ -30,7 +30,7 @@ export function FearlessTable() {
           </thead>
           <tbody>
             {Object.entries(data.by_game_number).map(([game, { mean_share, sample_size }]) => (
-              <tr key={game} className="h-9 border-b border-rule">
+              <tr key={game} className="h-7 border-b border-rule">
                 <td>Game {game}</td>
                 <td>
                   <Bar value={mean_share} kind="count" low={sample_size < LOW_SAMPLE} />

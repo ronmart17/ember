@@ -53,6 +53,14 @@ def test_dropped_champion_note_skips_burned_ones():
     assert pattern_note(history, [], {"Old"}, []) is None
 
 
+def test_own_pattern_beats_the_meta():
+    history = _history([("X", "blue", 1), ("Y", "red", 1)] * 8)
+    change = {"champion": "X", "picks": 9, "rate": 0.3, "previous_picks": 1, "previous_rate": 0.02, "teams": 4,
+              "chance": 1e-9}
+    pulse = {"patch": "16.2", "games": 30, "previous_games": 50, "changes": [change]}
+    assert pattern_note(history, ["X"], set(), [], pulse)[0] == "Never played X on red side"
+
+
 def test_silent_when_nothing_stands_out():
     history = _history([(f"C{i % 5}", "blue" if (i // 5) % 2 else "red", 1 + i % 3) for i in range(20)])
     assert pattern_note(history, ["Never played"], set(), []) is None

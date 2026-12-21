@@ -4,7 +4,9 @@ import type {
   DraftTendencies,
   FearlessEffect,
   HeadToHead,
+  MetaPulse,
   ModelQuality,
+  PatchWeightResult,
   PoolsResponse,
   PredictionsResponse,
   TeamsResponse,
@@ -48,6 +50,8 @@ export const api = {
   },
   getFearlessEffect: () => get<FearlessEffect>('/meta/fearless-effect'),
   getDataInfo: () => get<DataInfo>('/meta/info'),
+  getMetaPulse: () => get<MetaPulse>('/meta/pulse'),
+  getPatchWeight: () => get<PatchWeightResult | null>('/meta/patch-weight'),
   getModelQuality: () => get<ModelQuality>('/meta/model-quality'),
   getChampions: () => get<ChampionsResponse>('/champions'),
 }

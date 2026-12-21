@@ -3,6 +3,7 @@ import { ErrorState } from '@/components/common/ErrorState'
 import { SketchLines } from '@/components/ui/skeleton'
 import { formatDate, percent } from '@/lib/format'
 import { useModelQuality } from '@/lib/queries'
+import { PatchWeight } from './PatchWeight'
 
 export function Credibility() {
   const { data: q, isPending, isError, error, refetch } = useModelQuality()
@@ -44,6 +45,7 @@ export function Credibility() {
             </p>
           </section>
         )}
+        <PatchWeight />
       </div>
     </div>
   )

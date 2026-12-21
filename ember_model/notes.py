@@ -84,13 +84,19 @@ def burn_note(
 
 
 def pattern_note(
-    history: list[dict[str, Any]], likely: list[str], unavailable: set[str], bans_against: list[set[str]]
+    history: list[dict[str, Any]],
+    likely: list[str],
+    unavailable: set[str],
+    bans_against: list[set[str]],
+    pulse: dict[str, Any] | None = None,
 ) -> tuple[str, str] | None:
     """The pattern least likely to be luck, among the likely picks and the dropped ones."""
     if not history:
         return None
     found: list[tuple[float, str, str]] = []
+    meta: list[tuple[float, str, str]] = []  # true of everyone in the role, so the player's own patterns go first
     streaks: list[tuple[float, str, str]] = []  # worth saying even when they are not a surprise
+    moved = {c["champion"]: c for c in pulse["changes"]} if pulse else {}
     total = len(history)
     played = Counter(g["champion"] for g in history)
 
@@ -101,6 +107,15 @@ def pattern_note(
     recent, earlier = champions_by_series[-RECENT_SERIES:], champions_by_series[:-RECENT_SERIES]
 
     for champ in likely:
+        if champ in moved:
+            c = moved[champ]
+            meta.append((
+                c["chance"],
+                f"{champ} in {c['rate']:.0%} of games on patch {pulse['patch']}, {c['previous_rate']:.0%} before",
+                f"Across all teams: {c['picks']} of {pulse['games']} games, picked by {c['teams']} teams. "
+                f"{c['previous_picks']} of {pulse['previous_games']} on the patches before.",
+            ))
+
         rows = [g for g in history if g["champion"] == champ]
         n = len(rows)
         if n >= MIN_GAMES:
@@ -163,5 +178,5 @@ def pattern_note(
                     f"{n} of their first {total - DORMANT_GAMES} games were on {champ}.",
                 ))
 
-    found = [f for f in found + streaks if f[0] < MAX_CHANCE] or streaks
+    found = [f for f in found + streaks if f[0] < MAX_CHANCE] or meta or streaks
     return min(found)[1:] if found else None

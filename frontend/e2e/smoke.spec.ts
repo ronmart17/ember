@@ -21,7 +21,8 @@ async function chooseTeam(page: Page, label: string, name: string) {
 
 test('setup to scouting to our pool', async ({ page }) => {
   await page.goto('/')
-  await expect(page.getByText('Demo data')).toBeVisible()
+  await expect(page.getByText(/Demo data up to patch \d/)).toBeVisible()
+  await expect(page.getByRole('heading', { name: /What moved on patch/ })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Choose both teams' })).toBeDisabled()
   await chooseTeam(page, 'Our team', 'Phoenix Rising')
   await chooseTeam(page, 'Opponent', 'Dire Wolves')
