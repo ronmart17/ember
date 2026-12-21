@@ -221,3 +221,15 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# --- Ember: GRID data is licensed for the hackathon only. Never commit raw or derived data. ---
+*.zst
+*.jsonl
+*.parquet
+*.sqlite
+*.db
+data/
+cache/
+.ember_cache/
+analysis/*.csv
+analysis/*.txt

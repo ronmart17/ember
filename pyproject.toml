@@ -1,0 +1,36 @@
+[project]
+name = "ember"
+version = "0.1.0"
+description = "Fearless Series War Room — Macro Scouting & Draft Management for League of Legends"
+requires-python = ">=3.13"
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.32",
+    "zstandard>=0.23",
+    "pandas>=2.2",
+    "pyarrow>=18",
+    "pydantic>=2.10",
+    "httpx>=0.28",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8",
+    "ruff>=0.8",
+]
+
+[tool.setuptools.packages.find]
+include = ["ember_data*", "backend*"]
+
+[tool.ruff]
+target-version = "py313"
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = [
+    "integration: requires STL_DATA_DIR with real GRID data",
+]
