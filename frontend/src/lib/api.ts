@@ -3,6 +3,7 @@ import type {
   DataInfo,
   DraftTendencies,
   FearlessEffect,
+  HeadToHead,
   ModelQuality,
   PoolsResponse,
   PredictionsResponse,
@@ -39,6 +40,12 @@ export const api = {
     get<DraftTendencies>(`${team(id)}/draft-tendencies`, windowParams(window)),
   getPredictions: (id: string, burned: string[]) =>
     get<PredictionsResponse>(`${team(id)}/predictions`, new URLSearchParams(burned.map((c) => ['burned', c]))),
+  getHeadToHead: (a: string, b: string, window: DateWindow) => {
+    const params = windowParams(window)
+    params.set('team_a', a)
+    params.set('team_b', b)
+    return get<HeadToHead>('/head-to-head', params)
+  },
   getFearlessEffect: () => get<FearlessEffect>('/meta/fearless-effect'),
   getDataInfo: () => get<DataInfo>('/meta/info'),
   getModelQuality: () => get<ModelQuality>('/meta/model-quality'),

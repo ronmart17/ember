@@ -32,6 +32,7 @@ from backend.models import (
     DraftTendencies,
     FearlessEffect,
     GameNumberShare,
+    HeadToHead,
     LatestSeries,
     MetricsSummary,
     ModelBacktestResult,
@@ -52,11 +53,13 @@ from ember_data import champions as champion_data
 from ember_data import config
 from ember_data.pools import (
     compute_fearless_effect,
+    compute_head_to_head,
     compute_player_pools,
     compute_team_tendencies,
     find_latest_series,
 )
 from ember_model.backtest import mask_proba
+from ember_model.notes import build_bans_against, build_player_histories, burn_note, pattern_note
 from ember_model.propensity import EmberPropensityModel, build_champion_index
 
 logger = logging.getLogger(__name__)
@@ -156,6 +159,8 @@ def _prepare_model() -> None:
     )
     player_roles = {pid: p.get("role", "unknown") for pid, p in pools.items()}
     _store["model"] = model.fit(rosters, games, player_roles, champion_index=champion_index)
+    _store["histories"] = build_player_histories(rosters, games)
+    _store["bans_against"] = build_bans_against(_store["drafts"], games)
 
 
 @asynccontextmanager
@@ -357,8 +362,15 @@ def get_team_predictions(
     players = []
     for pool in _filter_pools_for_team(team_id):
         pid = pool["player_id"]
-        proba = mask_proba(model.predict_proba(pid), burned_idx)
+        base = model.predict_proba(pid)
+        proba = mask_proba(base, burned_idx)
         top = proba.argsort()[::-1][:top_k]
+        note = burn_note(model.champion_index, base, proba, burned_idx) or pattern_note(
+            _store["histories"].get(pid, []),
+            [model.champion_index[i] for i in top],
+            set(burned),
+            _store["bans_against"].get(team_id, []),
+        )
         players.append(PlayerPrediction(
             player_id=pid,
             total_games=pool["total_games"],
@@ -368,6 +380,8 @@ def get_team_predictions(
                 for i in top if proba[i] > 0
             ],
             last_series_picks=[RecentPick(**p) for p in latest["picks"].get(pid, [])] if latest else [],
+            note=note[0] if note else None,
+            note_detail=note[1] if note else None,
         ))
 
     return PredictionsResponse(
@@ -420,6 +434,25 @@ def get_draft_tendencies(
         blue_side_picks=[ChampionCount(**p) for p in tend.get("blue_side_picks", [])],
         red_side_picks=[ChampionCount(**p) for p in tend.get("red_side_picks", [])],
     )
+
+
+@router.get("/head-to-head", response_model=HeadToHead)
+def get_head_to_head(
+    team_a: str,
+    team_b: str,
+    date_from: str | None = Query(None, description="ISO date lower bound (inclusive)"),
+    date_to: str | None = Query(None, description="ISO date upper bound (inclusive)"),
+):
+    """Every series between two teams. No meetings is a valid, empty answer."""
+    for tid in (team_a, team_b):
+        if not _find_team(tid):
+            raise HTTPException(404, f"Team {tid} not found")
+    if team_a == team_b:
+        raise HTTPException(422, "Choose two different teams")
+    return HeadToHead(**compute_head_to_head(
+        _store["rosters"], _store["games"], team_a, team_b,
+        date_from=date_from, date_to=_end_of_day(date_to),
+    ))
 
 
 @router.get("/meta/fearless-effect", response_model=FearlessEffect)

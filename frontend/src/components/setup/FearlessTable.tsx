@@ -30,7 +30,7 @@ export function FearlessTable() {
           </thead>
           <tbody>
             {Object.entries(data.by_game_number).map(([game, { mean_share, sample_size }]) => (
-              <tr key={game} className="h-10 border-b border-rule">
+              <tr key={game} className="h-9 border-b border-rule">
                 <td>Game {game}</td>
                 <td>
                   <Bar value={mean_share} kind="count" low={sample_size < LOW_SAMPLE} />

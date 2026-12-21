@@ -14,6 +14,9 @@ export const usePools = (teamId: string, window: DateWindow) =>
 export const useTendencies = (teamId: string, window: DateWindow) =>
   useQuery({ queryKey: ['tendencies', teamId, window], queryFn: () => api.getTendencies(teamId, window) })
 
+export const useHeadToHead = (a: string, b: string, window: DateWindow) =>
+  useQuery({ queryKey: ['head-to-head', a, b, window], queryFn: () => api.getHeadToHead(a, b, window) })
+
 export const usePredictions = (teamId: string, burned: string[]) =>
   useQuery({
     queryKey: ['predictions', teamId, burned],

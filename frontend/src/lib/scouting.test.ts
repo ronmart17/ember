@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { formatDate, initials, isoToUs, percent, usToIso } from './format'
 import { championIconUrl } from './queries'
-import { isSignature, spendCurve, whyNote } from './scouting'
+import { isSignature, spendCurve } from './scouting'
 
 describe('championIconUrl', () => {
   const catalog = {
@@ -57,14 +57,4 @@ it('reads and writes US dates', () => {
   expect(usToIso('02/30/2026')).toBeNull()
   expect(usToIso('13/01/2026')).toBeNull()
   expect(usToIso('10/03')).toBeNull()
-})
-
-it('explains the top prediction, sample size first', () => {
-  const stat = { champion: 'Vi', champion_id: '', games: 8, wins: 6, win_rate: 0.75, last_played: '' }
-  const base = { top: 'Vi', stat, playedLastSeries: false, lowSample: false, burnedFavourite: undefined }
-  expect(whyNote(base)).toBe('Vi is a proven pick')
-  expect(whyNote({ ...base, lowSample: true })).toContain('Few games on record')
-  expect(whyNote({ ...base, burnedFavourite: 'Skarner' })).toBe('Skarner is gone, watch for Vi')
-  expect(whyNote({ ...base, stat: undefined })).toContain('rare for this player')
-  expect(whyNote({ ...base, top: undefined })).toBeNull()
 })

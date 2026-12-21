@@ -227,3 +227,27 @@ def test_all_routes_live_under_api(client):
     assert client.get("/teams").status_code == 404
     paths = client.get("/openapi.json").json()["paths"]
     assert all(p.startswith("/api/") for p in paths)
+
+
+class TestHeadToHead:
+    def test_mirrored(self, client):
+        ab = client.get("/api/head-to-head?team_a=SYN-T04&team_b=SYN-T05").json()
+        ba = client.get("/api/head-to-head?team_a=SYN-T05&team_b=SYN-T04").json()
+        assert len(ab["meetings"]) == 3
+        assert ab["games"] == ab["game_wins_a"] + ab["game_wins_b"] == sum(m["games"] for m in ab["meetings"])
+        assert (ab["game_wins_a"], ab["series_wins_a"]) == (ba["game_wins_b"], ba["series_wins_b"])
+        assert sum(c["picks_a"] for c in ab["champions"]) == ab["games"] * 5
+
+    def test_empty_and_errors(self, client):
+        never = client.get("/api/head-to-head?team_a=SYN-T04&team_b=SYN-T05&date_to=2000-01-01")
+        assert never.json()["meetings"] == []
+        assert client.get("/api/head-to-head?team_a=SYN-T04&team_b=nope").status_code == 404
+        assert client.get("/api/head-to-head?team_a=SYN-T04&team_b=SYN-T04").status_code == 422
+
+
+def test_burning_a_favourite_writes_a_note(client):
+    first = client.get("/api/teams/SYN-T01/predictions").json()["players"][0]
+    top = first["predictions"][0]["champion"]
+    after = client.get("/api/teams/SYN-T01/predictions", params={"burned": top}).json()["players"][0]
+    assert after["note"].startswith(f"{top} gone: ")
+    assert after["note_detail"]

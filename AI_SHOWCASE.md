@@ -123,11 +123,17 @@
   - `dev.ps1` did not run on Windows PowerShell 5.1, and a "to" date left out the games of that day
   - Demo teams reported games as series
 
-### 2026-12-21 — Phase 3b: "The Scouting Sheet" redesign (in review)
+### 2026-12-21 — Phase 3b: "The Scouting Sheet" redesign (approved)
 - **Agent / model:** Claude Agent (Opus 5.6) via Claude Code
 - **Why:** the human rejected the dark dashboard because it looked like every AI-generated app, and wrote a new design system in `CLAUDE.md` section 6: a printed scouting sheet where burned champions are crossed off in red marker.
 - **What the agent produced:** new visual language on every screen, one ruled table for the lineup instead of five cards, binder tabs, ink-stamp initials, red cross-out, print stylesheet (A4 and Letter), US-format dates. Filled bars are counts, hatched bars are model estimates, sparse dashed bars are samples under 10 games.
 - **What the human corrected or decided:** red only for Fearless burns (a clock now marks "played last series"), baseline named in the accuracy line, low samples labelled, and how much of the probability the five picks cover. Setup and Scouting are reviewed before the rest is polished.
+
+### 2026-12-21 — Phase 3c: refinements after the design review
+- **Agent / model:** Claude Agent (Opus 5.6) via Claude Code
+- **What the agent produced:** margin notes built from the player's own games (streaks, side, late-game saves, dropped champions, bans aimed at the player, win-rate contrasts) or from the model's before/after when a champion burns; a head-to-head panel on Setup; bars scaled to each player's top pick; the wordmark underline.
+- **What the human corrected:** the first notes were generic ("X is a regular pick") and had to say something a coach would not already know. A player with nothing unusual now gets no note.
+- **What the agent found on the way:** three Phase 2 faults that no screen shows yet. Burn probabilities add up past 100%, locked picks are ignored by the simulator, and the calibration table compares the wrong two numbers. They are first in line for Phase 4.
 
 ## Lessons learned
 - Compare models under identical conditions, including in the marketing line: a masked model against an unmasked baseline looks 7 points better than it is.

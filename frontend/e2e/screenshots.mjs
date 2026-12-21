@@ -21,6 +21,7 @@ const shots = [
   { name: 'scouting-draft-habits', path: `/scout/${series.teamIds.opponent}`, scroll: true },
   { name: 'our-pool', path: `/pool/${series.teamIds.our}` },
   { name: 'credibility', path: '/credibility' },
+  { name: 'about', path: '/about' },
 ]
 
 const browser = await chromium.launch({ channel: process.env.PLAYWRIGHT_CHANNEL ?? 'msedge' })

@@ -25,7 +25,19 @@ export function BinderTabs() {
 
   return (
     <div className="sticky top-0 h-screen w-36 shrink-0 self-start pl-4 print:hidden">
-      <p className="name flex h-14 items-center text-2xl font-extrabold">Ember</p>
+      <p className="name flex h-14 items-center text-2xl font-extrabold">
+        <span className="relative">
+          Ember
+          {/* The only marker red that is not a Fearless burn */}
+          <svg
+            aria-hidden
+            viewBox="0 0 72 8"
+            className="absolute -bottom-1 -left-1 w-[calc(100%+10px)] overflow-visible fill-none stroke-marker"
+          >
+            <path d="M1 5C13 2.500 25 6 38 3.500S60 4.500 71 2" strokeWidth={2.5} strokeLinecap="round" />
+          </svg>
+        </span>
+      </p>
       <nav aria-label="Main" className="mt-6 space-y-1.5">
         {tabs.map(({ label, to }) =>
           to ? (

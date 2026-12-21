@@ -168,6 +168,65 @@ def find_latest_series(rosters: list[dict], games: dict[str, dict], team_id: str
 
 
 # ---------------------------------------------------------------------------
+# Head to head
+# ---------------------------------------------------------------------------
+
+def compute_head_to_head(
+    rosters: list[dict],
+    games: dict[str, dict],
+    team_a: str,
+    team_b: str,
+    *,
+    date_from: str | None = None,
+    date_to: str | None = None,
+) -> dict[str, Any]:
+    """Every series between two teams: results newest first, and what was picked in them."""
+    met = {
+        gid: g for gid, g in games.items()
+        if {g["team1_id"], g["team2_id"]} == {team_a, team_b}
+        and (not date_from or g["started_at"] >= date_from)
+        and (not date_to or g["started_at"] <= date_to)
+    }
+    by_series: dict[str, list[dict]] = defaultdict(list)
+    for g in met.values():
+        by_series[g["series_id"]].append(g)
+
+    meetings = [
+        {
+            "series_id": sid,
+            "date": min(g["started_at"] for g in rows),
+            "games": len(rows),
+            "wins_a": sum(g["winner_team_id"] == team_a for g in rows),
+            "wins_b": sum(g["winner_team_id"] == team_b for g in rows),
+        }
+        for sid, rows in by_series.items()
+    ]
+    meetings.sort(key=lambda m: m["date"], reverse=True)
+
+    picks: dict[str, Counter] = defaultdict(Counter)
+    for r in rosters:
+        if r["game_id"] in met and r["character_name"]:
+            stats = picks[r["character_name"]]
+            stats["a" if r["team_id"] == team_a else "b"] += 1
+            stats["wins"] += met[r["game_id"]]["winner_team_id"] == r["team_id"]
+    champions = [
+        {"champion": c, "picks_a": s["a"], "picks_b": s["b"], "wins": s["wins"]}
+        for c, s in sorted(picks.items(), key=lambda kv: (-(kv[1]["a"] + kv[1]["b"]), kv[0]))
+    ]
+    return {
+        "team_a": team_a,
+        "team_b": team_b,
+        "games": len(met),
+        "series_wins_a": sum(m["wins_a"] > m["wins_b"] for m in meetings),
+        "series_wins_b": sum(m["wins_b"] > m["wins_a"] for m in meetings),
+        "game_wins_a": sum(m["wins_a"] for m in meetings),
+        "game_wins_b": sum(m["wins_b"] for m in meetings),
+        "meetings": meetings,
+        "champions": champions,
+    }
+
+
+# ---------------------------------------------------------------------------
 # Team draft tendencies
 # ---------------------------------------------------------------------------
 

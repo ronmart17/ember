@@ -106,12 +106,28 @@ export interface ModelQuality {
   start_date: string | null;
 }
 
+export interface HeadToHead {
+  team_a: string;
+  team_b: string;
+  games: number;
+  series_wins_a: number;
+  series_wins_b: number;
+  game_wins_a: number;
+  game_wins_b: number;
+  /** Newest first */
+  meetings: { series_id: string; date: string; games: number; wins_a: number; wins_b: number }[];
+  /** Most picked first; wins are for whichever team had the champion */
+  champions: { champion: string; picks_a: number; picks_b: number; wins: number }[];
+}
+
 export interface PlayerPrediction {
   player_id: string;
   total_games: number;
   effective_games: number;
   predictions: { champion: string; probability: number }[];
   last_series_picks: { champion: string; game_number: number }[];
+  note: string | null;
+  note_detail: string | null;
 }
 
 export interface LatestSeries {

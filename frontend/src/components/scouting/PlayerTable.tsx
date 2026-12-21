@@ -3,7 +3,7 @@ import { ChampionIcon } from '@/components/common/ChampionIcon'
 import { CrossOut } from '@/components/common/CrossOut'
 import { Tip } from '@/components/ui/tooltip'
 import { formatDate, percent, plural } from '@/lib/format'
-import { COMFORT_GAMES, isSignature, LOW_SAMPLE, whyNote } from '@/lib/scouting'
+import { COMFORT_GAMES, isSignature, LOW_SAMPLE } from '@/lib/scouting'
 import type { ChampionStat, LatestSeries, PlayerPool, PlayerPrediction } from '@/lib/types'
 import { cn } from '@/lib/utils'
 import type { ReactNode } from 'react'
@@ -20,11 +20,6 @@ interface PlayerTableProps {
 
 /** One ruled table for the whole lineup; each player is a five-line block. */
 export function PlayerTable({ players, predictions, latestSeries, burned }: PlayerTableProps) {
-  // One scale for every bar, so lengths compare across players
-  const maxProbability = Math.max(
-    0.01,
-    ...players.flatMap((p) => predictions.get(p.player_id)?.predictions.map((c) => c.probability) ?? []),
-  )
   return (
     <table className="w-full table-fixed">
       <caption className="sr-only">Next game prediction and comfort champions for each player</caption>
@@ -60,7 +55,6 @@ export function PlayerTable({ players, predictions, latestSeries, burned }: Play
           prediction={predictions.get(p.player_id)}
           latestSeries={latestSeries}
           burned={burned}
-          maxProbability={maxProbability}
         />
       ))}
     </table>
@@ -72,10 +66,9 @@ interface PlayerRowsProps {
   prediction: PlayerPrediction | undefined
   latestSeries: LatestSeries | null | undefined
   burned: string[]
-  maxProbability: number
 }
 
-function PlayerRows({ player, prediction, latestSeries, burned, maxProbability }: PlayerRowsProps) {
+function PlayerRows({ player, prediction, latestSeries, burned }: PlayerRowsProps) {
   const { player_name: name, comfort_count: comfortCount, unique_champions: unique, total_games: games } = player
   const statOf = new Map(player.champions.map((c) => [c.champion, c]))
   const lastSeriesGame = new Map(prediction?.last_series_picks.map((p) => [p.champion, p.game_number]))
@@ -83,14 +76,6 @@ function PlayerRows({ player, prediction, latestSeries, burned, maxProbability }
   const picks = prediction?.predictions ?? []
   const covered = picks.reduce((sum, p) => sum + p.probability, 0)
   const low = games < LOW_SAMPLE
-  const top = picks[0]?.champion
-  const note = whyNote({
-    top,
-    stat: top ? statOf.get(top) : undefined,
-    playedLastSeries: Boolean(top && lastSeriesGame.has(top)),
-    lowSample: low,
-    burnedFavourite: comfort[0] && burned.includes(comfort[0].champion) ? comfort[0].champion : undefined,
-  })
   const sample = prediction && (
     <p className="text-soft">
       Model sample: {plural(prediction.total_games, 'official game')}, worth {prediction.effective_games} after recency
@@ -163,7 +148,13 @@ function PlayerRows({ player, prediction, latestSeries, burned, maxProbability }
                     <strong>{comfortCount}</strong> comfort of {unique} played
                   </p>
                 </Tip>
-                {note && <p className="note mt-1.5">{note}</p>}
+                {prediction?.note && (
+                  <Tip content={prediction.note_detail}>
+                    <p tabIndex={0} className="note mt-1.5">
+                      {prediction.note}
+                    </p>
+                  </Tip>
+                )}
               </td>
             )}
             {pick ? (
@@ -178,7 +169,7 @@ function PlayerRows({ player, prediction, latestSeries, burned, maxProbability }
                   </Tip>
                 </td>
                 <td className="pl-2">
-                  <Bar value={pick.probability / maxProbability} kind="estimate" low={low} />
+                  <Bar value={pick.probability / picks[0].probability} kind="estimate" low={low} />
                 </td>
                 <td className="text-right font-medium">
                   <Tip content={pickTip}>

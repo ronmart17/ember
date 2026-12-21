@@ -76,6 +76,35 @@ class PlayerPrediction(BaseModel):
     effective_games: float  # recency-weighted sample behind the prediction
     predictions: list[ChampionPrediction]
     last_series_picks: list[RecentPick]
+    note: str | None = None  # margin note, only when something stands out
+    note_detail: str | None = None  # the counts behind it
+
+
+class Meeting(BaseModel):
+    series_id: str
+    date: str
+    games: int
+    wins_a: int
+    wins_b: int
+
+
+class SharedPick(BaseModel):
+    champion: str
+    picks_a: int
+    picks_b: int
+    wins: int  # games won by whichever team had it
+
+
+class HeadToHead(BaseModel):
+    team_a: str
+    team_b: str
+    games: int
+    series_wins_a: int
+    series_wins_b: int
+    game_wins_a: int
+    game_wins_b: int
+    meetings: list[Meeting]  # newest first
+    champions: list[SharedPick]  # most picked first
 
 
 class LatestSeries(BaseModel):

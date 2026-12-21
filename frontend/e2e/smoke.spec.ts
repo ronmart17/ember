@@ -25,6 +25,7 @@ test('setup to scouting to our pool', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Choose both teams' })).toBeDisabled()
   await chooseTeam(page, 'Our team', 'Phoenix Rising')
   await chooseTeam(page, 'Opponent', 'Dire Wolves')
+  await expect(page.getByRole('region', { name: 'Head to head' })).toContainText(/Last meeting|have not met/)
   await expectClean(page)
   await page.getByRole('button', { name: 'Build war plan' }).click()
 
@@ -42,6 +43,7 @@ test('setup to scouting to our pool', async ({ page }) => {
   await expect(page.getByRole('button', { name: `Remove ${favourite}` })).toBeVisible()
   await expect(favouriteName).not.toHaveText(favourite)
   await expect(players.first().getByText('These 5 cover')).toBeVisible()
+  await expect(players.first().getByText(`${favourite} gone: `)).toBeVisible()
   await expectClean(page)
 
   await page.getByRole('link', { name: 'Our pool' }).click()

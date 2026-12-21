@@ -14,7 +14,7 @@
   --color-graphite: #2a2e35;
   --color-soft: #5e6671;
   --color-ballpoint: #1e4fd6;
-  --color-marker: #d3262b; /* Fearless burns only */
+  --color-marker: #d3262b; /* Fearless burns, and the line under the wordmark */
   --color-highlighter: #ffe36e; /* top prediction and signature picks only */
   --color-margin: #dd8f97;
 
@@ -97,10 +97,10 @@
   font-stretch: 88%;
   font-weight: 700;
   letter-spacing: -0.012em;
-    word-spacing: 0.1em;
+  word-spacing: 0.1em;
 }
 
-/* Coach annotations only. Never controls or numbers. */
+/* Coach annotations only. Never controls or table figures. */
 @utility note {
   font-family: var(--font-hand);
   font-size: 14px;

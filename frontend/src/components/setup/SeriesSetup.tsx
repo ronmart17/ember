@@ -8,6 +8,7 @@ import { cn } from '@/lib/utils'
 import { useNavigate } from 'react-router-dom'
 import { DateField } from './DateField'
 import { FearlessTable } from './FearlessTable'
+import { HeadToHead } from './HeadToHead'
 import { TeamSelector } from './TeamSelector'
 
 export function SeriesSetup() {
@@ -41,8 +42,8 @@ export function SeriesSetup() {
         Choose both teams to see who plays what, and what is left once champions are crossed off.
       </p>
 
-      <div className="mt-8 grid grid-cols-[3fr_2fr]">
-        <div className="space-y-8 border-r border-rule-strong pr-10">
+      <div className="mt-6 grid grid-cols-[3fr_2fr]">
+        <div className="space-y-6 border-r border-rule-strong pr-10">
           {query.data ? (
             <>
               <TeamSelector
@@ -132,6 +133,10 @@ export function SeriesSetup() {
           <FearlessTable />
         </div>
       </div>
+
+      {teams.our && teams.opponent && !invalidWindow && (
+        <HeadToHead our={teams.our} opponent={teams.opponent} window={{ dateFrom, dateTo }} />
+      )}
     </>
   )
 }
