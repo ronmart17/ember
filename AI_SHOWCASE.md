@@ -76,6 +76,33 @@
   - Simulation timing: 5000 Bo5 in 0.84s (target was <3s) — 21x speedup from vectorization
   - 72 tests pass, ruff clean
 
+### 2026-12-21 — Phase 2b: Fearless-aware backtest predictions
+- **Agent / model:** Claude Agent (Opus 4.6, 1M context) via Claude Code
+- **Task given:** The backtest predictions were not Fearless-aware — late-game hit rates dropped because the model still proposed champions already burned in the series. Add series-aware masking (remove champions picked in earlier games), in-draft masking (also remove earlier bans/picks in the current game's draft), apply to all three models fairly, compare all three modes.
+- **What the agent produced:**
+  - `_build_series_burn_map()`: builds `{series_id: {game_id: burned_set}}` from rosters
+  - `_build_in_draft_map()`: builds `{game_id: [draft_actions]}` sorted by seq
+  - `mask_proba()`: zeroes out unavailable champions and renormalises
+  - Updated `_evaluate_model()` with `mode` parameter ("naive" / "series_aware" / "in_draft")
+  - All three models (Ember, global popularity, player most-played) use the same masking — fair comparison
+  - 13 new unit tests covering mask math, burn map construction, in-draft state, and rank improvement
+  - Updated `__main__.py` to print side-by-side comparison of all three modes
+- **Key before/after numbers (walk-forward, Ember Top-5):**
+
+  | Game | naive | series_aware | in_draft |
+  |---:|---:|---:|---:|
+  | G1 | 61.4% | 61.4% | 73.2% |
+  | G2 | 53.7% | 64.2% | 76.3% |
+  | G3 | 41.0% | 61.5% | 76.1% |
+  | G4 | 33.2% | 65.8% | 76.2% |
+  | G5 | 22.6% | 60.0% | 69.5% |
+
+  G5 jumps from 22.6% to 60.0% (series_aware) to 69.5% (in_draft). The Fearless decay almost vanishes: once you remove the impossible champions, the model's remaining predictions are nearly as good in G5 as in G1.
+
+  Overall walk-forward (Ember): naive Top-5 52.5% → series_aware 62.5% → in_draft 74.9%
+- **What the human identified:** The gap was the single most critical model flaw — it inflated the difficulty of late-game prediction by including champions that couldn't legally be picked.
+- **Impact:** The model now honestly reflects what it knows given the game state. Series-aware is the new default for all API responses and the simulator.
+
 ## Lessons learned
 - The GRID draft-order gotcha (events arrive before `series-started-game`) is the single hardest data engineering detail — having it documented in CLAUDE.md and in the reference scripts saved multiple debugging cycles.
 - Synthetic data that respects Fearless constraints is non-trivial: need to track burned champions across games within a series, ensure champion pools don't exhaust, and generate realistic frequency distributions.
@@ -83,3 +110,4 @@
 - Vectorization is the difference between 18s and 0.84s for 5000 Bo5 simulations. The key insight: batch all N simulations at each draft step using numpy broadcasting + cumulative-distribution sampling, instead of looping over individual sims.
 - Walk-forward evaluation gives higher hit rates than holdout (13.4% vs 9.9% Top-1) because the model always trains on more data for later series. It's also a more honest evaluation since the holdout only tests on 2026 Spring/Summer data.
 - Short half-life (30 days) won tuning — in competitive LoL, champion pools shift fast between patches. The high alpha (20.0) means heavy role-prior smoothing, which prevents the model from over-concentrating on a player's recent picks.
+- Fearless-aware evaluation is essential: naive backtest inflates difficulty in late games by including impossible picks. Series-aware masking eliminates the artificial Fearless decay (G5 jumps from 22.6% to 60.0%). This was a human-caught insight that the agent wouldn't have flagged on its own.

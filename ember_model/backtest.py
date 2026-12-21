@@ -1,13 +1,19 @@
 """Backtest: time-split evaluation with baselines.
 
-Two evaluation modes:
+Three prediction modes:
+- "naive": raw model probability (no Fearless awareness)
+- "series_aware": mask champions picked by either team in earlier games
+  of the same series, then renormalise
+- "in_draft": additionally mask champions already banned or picked
+  earlier in the current game's draft at the moment of each pick
+
+Two evaluation schemes:
 1. Holdout: train on data before TRAIN_TEST_SPLIT_DATE, test on data after.
 2. Walk-forward: for each series from 2025-07-01 onward, fit on all data
    strictly before that series' start date, predict it. Refit every 2 weeks.
 
 Metrics per player-game:
 - Top-1/3/5 pick hit rate
-- Ban top-5 hit rate (per team-game)
 - Log-loss
 - Calibration (10 bins)
 
@@ -23,7 +29,7 @@ import math
 import time
 from collections import defaultdict
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 
 import numpy as np
 
@@ -42,6 +48,116 @@ REFIT_INTERVAL_DAYS = 14
 N_BOOTSTRAP = 1000
 CI_LEVEL = 0.95
 
+PredictionMode = Literal["naive", "series_aware", "in_draft"]
+
+
+# ---------------------------------------------------------------------------
+# Fearless masking helpers
+# ---------------------------------------------------------------------------
+
+def _build_series_burn_map(
+    rosters: list[dict],
+    games: dict[str, dict],
+) -> dict[str, dict[str, set[str]]]:
+    """Build {series_id: {game_id: set of champions picked in EARLIER games}}.
+
+    For each game in a series, the mask is champions picked by EITHER team
+    in games with a lower game_number.
+    """
+    # Group rosters by series
+    series_games: dict[str, dict[str, list[dict]]] = defaultdict(lambda: defaultdict(list))
+    for r in rosters:
+        gid = r["game_id"]
+        if gid not in games:
+            continue
+        sid = games[gid].get("series_id", r.get("series_id", ""))
+        series_games[sid][gid].append(r)
+
+    result: dict[str, dict[str, set[str]]] = {}
+    for sid, game_rosters in series_games.items():
+        # Sort games by game_number
+        game_order = sorted(
+            game_rosters.keys(),
+            key=lambda g: int(games[g].get("game_number", 0)),
+        )
+        burned_so_far: set[str] = set()
+        result[sid] = {}
+        for gid in game_order:
+            result[sid][gid] = set(burned_so_far)  # copy of what's burned BEFORE this game
+            # Add this game's picks to burned
+            for r in game_rosters[gid]:
+                burned_so_far.add(r["character_name"])
+
+    return result
+
+
+def _build_in_draft_map(
+    drafts: list[dict],
+    games: dict[str, dict],
+) -> dict[str, list[dict]]:
+    """Build {game_id: [draft actions sorted by seq]}.
+
+    Each action has: seq, action, team_id, champion.
+    """
+    by_game: dict[str, list[dict]] = defaultdict(list)
+    for d in drafts:
+        if d["game_id"] in games:
+            by_game[d["game_id"]].append(d)
+    # Sort each game's actions by seq
+    for gid in by_game:
+        by_game[gid].sort(key=lambda x: x.get("seq") or 0)
+    return dict(by_game)
+
+
+def _get_in_draft_unavailable(
+    draft_actions: list[dict],
+    target_seq: int,
+) -> set[str]:
+    """Get champions already picked or banned before target_seq in this game's draft."""
+    unavail: set[str] = set()
+    for d in draft_actions:
+        seq = d.get("seq") or 0
+        if seq >= target_seq:
+            break
+        unavail.add(d["champion"])
+    return unavail
+
+
+def _find_player_draft_seq(
+    draft_actions: list[dict],
+    player_id: str,
+    team_id: str,
+    champion: str,
+) -> int | None:
+    """Find the sequence number of a player's pick in the draft.
+
+    We match by team_id + champion since rosters don't have seq.
+    """
+    for d in draft_actions:
+        if d["action"] == "pick" and d["team_id"] == team_id and d["champion"] == champion:
+            return d.get("seq") or 0
+    return None
+
+
+def mask_proba(proba: np.ndarray, unavail_indices: set[int]) -> np.ndarray:
+    """Zero out unavailable champion indices and renormalise."""
+    masked = proba.copy()
+    for idx in unavail_indices:
+        if 0 <= idx < len(masked):
+            masked[idx] = 0.0
+    total = masked.sum()
+    if total > 0:
+        masked /= total
+    else:
+        # Everything masked — return uniform over remaining
+        remaining = np.ones_like(masked)
+        for idx in unavail_indices:
+            if 0 <= idx < len(remaining):
+                remaining[idx] = 0.0
+        total_r = remaining.sum()
+        masked = remaining / total_r if total_r > 0 else np.ones_like(masked) / len(masked)
+    return masked
+
 
 # ---------------------------------------------------------------------------
 # Core metric computation
@@ -52,8 +168,19 @@ def _evaluate_model(
     test_rosters: list[dict],
     games: dict[str, dict],
     drafts: list[dict],
+    *,
+    mode: PredictionMode = "naive",
+    series_burn_map: dict[str, dict[str, set[str]]] | None = None,
+    in_draft_map: dict[str, list[dict]] | None = None,
 ) -> list[dict]:
-    """Evaluate a model on test data. Returns per-player-game result rows."""
+    """Evaluate a model on test data. Returns per-player-game result rows.
+
+    Args:
+        mode: "naive" (no masking), "series_aware" (mask Fearless burns),
+              or "in_draft" (mask burns + earlier draft actions).
+        series_burn_map: pre-built {series_id: {game_id: burned_champs}}.
+        in_draft_map: pre-built {game_id: [draft_actions]}.
+    """
     champ_to_idx = {c: i for i, c in enumerate(model.champion_index)}
     results = []
 
@@ -68,14 +195,32 @@ def _evaluate_model(
             continue
 
         proba = model.predict_proba(pid)
+        game = games[gid]
+        sid = game.get("series_id", r.get("series_id", ""))
+
+        # Apply masking based on mode
+        if mode in ("series_aware", "in_draft") and series_burn_map is not None:
+            burned = series_burn_map.get(sid, {}).get(gid, set())
+            unavail_idx = {champ_to_idx[c] for c in burned if c in champ_to_idx}
+
+            if mode == "in_draft" and in_draft_map is not None:
+                draft_actions = in_draft_map.get(gid, [])
+                pick_seq = _find_player_draft_seq(
+                    draft_actions, pid, r.get("team_id", ""), champ,
+                )
+                if pick_seq is not None:
+                    in_draft_unavail = _get_in_draft_unavailable(draft_actions, pick_seq)
+                    unavail_idx |= {champ_to_idx[c] for c in in_draft_unavail if c in champ_to_idx}
+
+            if unavail_idx:
+                proba = mask_proba(proba, unavail_idx)
+
         p_actual = max(float(proba[cidx]), 1e-10)
         ranked = np.argsort(proba)[::-1]
-
         rank = int(np.where(ranked == cidx)[0][0]) + 1 if cidx in ranked else len(proba)
 
-        game = games[gid]
         results.append({
-            "series_id": game.get("series_id", r.get("series_id", "")),
+            "series_id": sid,
             "game_id": gid,
             "game_number": int(game.get("game_number", 0)),
             "player_id": pid,
@@ -87,47 +232,6 @@ def _evaluate_model(
             "top3": int(rank <= 3),
             "top5": int(rank <= 5),
         })
-
-    return results
-
-
-def _evaluate_bans(
-    model,
-    test_drafts: list[dict],
-    games: dict[str, dict],
-) -> list[dict]:
-    """Evaluate ban predictions: was each actual ban in the model's top-5 bans?"""
-    champ_to_idx = {c: i for i, c in enumerate(model.champion_index)}
-    results = []
-
-    # Group bans by game
-    bans_by_game: dict[str, list[dict]] = defaultdict(list)
-    for d in test_drafts:
-        if d["action"] == "ban" and d["game_id"] in games:
-            bans_by_game[d["game_id"]].append(d)
-
-    for gid, game_bans in bans_by_game.items():
-        game = games[gid]
-        for d in game_bans:
-            # For ban evaluation, we use the banning team's perspective
-            pid_placeholder = d["team_id"]  # use team_id as the "player"
-            proba = model.predict_proba(pid_placeholder)
-            ranked = np.argsort(proba)[::-1]
-
-            cidx = champ_to_idx.get(d["champion"])
-            if cidx is None:
-                continue
-
-            rank = int(np.where(ranked == cidx)[0][0]) + 1 if cidx in ranked else len(proba)
-            results.append({
-                "series_id": game.get("series_id", ""),
-                "game_id": gid,
-                "game_number": int(game.get("game_number", 0)),
-                "team_id": d["team_id"],
-                "champion": d["champion"],
-                "rank": rank,
-                "top5": int(rank <= 5),
-            })
 
     return results
 
@@ -209,12 +313,57 @@ def _calibration(results: list[dict], n_bins: int = 10) -> list[dict]:
         actual_hit = sum(r["top1"] for r in b_rows) / len(b_rows)
         cal.append({
             "bin": i,
-            "bin_range": f"{i/n_bins:.1f}-{(i+1)/n_bins:.1f}",
+            "bin_range": f"{i / n_bins:.1f}-{(i + 1) / n_bins:.1f}",
             "mean_predicted": round(mean_pred, 4),
             "actual_hit_rate": round(actual_hit, 4),
             "count": len(b_rows),
         })
     return cal
+
+
+def _evaluate_all_modes(
+    models: dict[str, Any],
+    test_rosters: list[dict],
+    games: dict[str, dict],
+    drafts: list[dict],
+    rng: np.random.Generator,
+    modes: list[PredictionMode],
+    series_burn_map: dict[str, dict[str, set[str]]],
+    in_draft_map: dict[str, list[dict]],
+) -> dict[str, dict[str, Any]]:
+    """Evaluate all models in all modes. Returns {mode_name: {overall, by_gn, ci, ...}}."""
+    all_results: dict[str, dict[str, Any]] = {}
+
+    for mode in modes:
+        for name, model in models.items():
+            key = f"{name}__{mode}" if len(modes) > 1 else name
+            pick_results = _evaluate_model(
+                model, test_rosters, games, drafts,
+                mode=mode,
+                series_burn_map=series_burn_map,
+                in_draft_map=in_draft_map,
+            )
+            metrics = _aggregate_metrics(pick_results)
+            by_gn = _aggregate_by_game_number(pick_results)
+            calibration = _calibration(pick_results)
+            ci_top1 = _bootstrap_ci(pick_results, "top1", rng)
+            ci_top3 = _bootstrap_ci(pick_results, "top3", rng)
+            ci_top5 = _bootstrap_ci(pick_results, "top5", rng)
+            ci_ll = _bootstrap_ci(pick_results, "log_loss", rng)
+
+            all_results[key] = {
+                "overall": metrics,
+                "by_game_number": by_gn,
+                "calibration": calibration,
+                "ci_95": {
+                    "top1": ci_top1,
+                    "top3": ci_top3,
+                    "top5": ci_top5,
+                    "log_loss": ci_ll,
+                },
+            }
+
+    return all_results
 
 
 # ---------------------------------------------------------------------------
@@ -231,14 +380,16 @@ def run_holdout_backtest(
     half_life: float = 90,
     alpha: float = 5.0,
     seed: int = 42,
+    modes: list[PredictionMode] | None = None,
 ) -> dict[str, Any]:
     """Run holdout backtest: train < split_date, test >= split_date."""
+    if modes is None:
+        modes = ["naive", "series_aware", "in_draft"]
+
     t0 = time.perf_counter()
     rng = np.random.default_rng(seed)
-
     champion_index = build_champion_index(rosters, games)
 
-    # Split rosters and drafts
     train_rosters = [
         r for r in rosters
         if r["game_id"] in games and games[r["game_id"]].get("started_at", "") < split_date
@@ -251,41 +402,21 @@ def run_holdout_backtest(
     # Fit models
     ember = EmberPropensityModel(half_life=half_life, alpha=alpha)
     ember.fit(train_rosters, games, player_roles, champion_index=champion_index, cutoff_date=split_date)
-
     popularity = GlobalPopularityBaseline()
     popularity.fit(train_rosters, games, champion_index=champion_index, cutoff_date=split_date)
-
     most_played = PlayerMostPlayedBaseline()
     most_played.fit(train_rosters, games, champion_index=champion_index, cutoff_date=split_date)
 
-    # Evaluate
     models = {"ember": ember, "global_popularity": popularity, "player_most_played": most_played}
-    all_results: dict[str, dict[str, Any]] = {}
 
-    for name, model in models.items():
-        pick_results = _evaluate_model(model, test_rosters, games, drafts)
+    # Build masking structures from test data
+    series_burn_map = _build_series_burn_map(test_rosters, games)
+    in_draft_map = _build_in_draft_map(drafts, games)
 
-        metrics = _aggregate_metrics(pick_results)
-        by_gn = _aggregate_by_game_number(pick_results)
-        calibration = _calibration(pick_results)
-
-        # Bootstrap CIs
-        ci_top1 = _bootstrap_ci(pick_results, "top1", rng)
-        ci_top3 = _bootstrap_ci(pick_results, "top3", rng)
-        ci_top5 = _bootstrap_ci(pick_results, "top5", rng)
-        ci_ll = _bootstrap_ci(pick_results, "log_loss", rng)
-
-        all_results[name] = {
-            "overall": metrics,
-            "by_game_number": by_gn,
-            "calibration": calibration,
-            "ci_95": {
-                "top1": ci_top1,
-                "top3": ci_top3,
-                "top5": ci_top5,
-                "log_loss": ci_ll,
-            },
-        }
+    all_results = _evaluate_all_modes(
+        models, test_rosters, games, drafts, rng, modes,
+        series_burn_map, in_draft_map,
+    )
 
     elapsed = time.perf_counter() - t0
     n_train = len({r["game_id"] for r in train_rosters})
@@ -300,6 +431,7 @@ def run_holdout_backtest(
         "results": all_results,
         "elapsed_s": round(elapsed, 1),
         "params": {"half_life": half_life, "alpha": alpha},
+        "modes": modes,
     }
 
 
@@ -318,17 +450,22 @@ def run_walk_forward_backtest(
     half_life: float = 90,
     alpha: float = 5.0,
     seed: int = 42,
+    modes: list[PredictionMode] | None = None,
 ) -> dict[str, Any]:
-    """Walk-forward evaluation: for each series from start_date onward,
-    fit on all data strictly before that series' start, predict it.
-    Refit every refit_days to keep it fast.
-    """
+    """Walk-forward evaluation with Fearless-aware modes."""
+    if modes is None:
+        modes = ["naive", "series_aware", "in_draft"]
+
     t0 = time.perf_counter()
     rng = np.random.default_rng(seed)
-
     champion_index = build_champion_index(rosters, games)
 
-    # Get all series with their start dates (from start_date onward)
+    # Build masking structures from ALL rosters / drafts (they only
+    # look at the series structure, not the training data)
+    series_burn_map = _build_series_burn_map(rosters, games)
+    in_draft_map = _build_in_draft_map(drafts, games)
+
+    # Get all series with their start dates
     series_dates: dict[str, str] = {}
     for _gid, g in games.items():
         sid = g.get("series_id", "")
@@ -336,12 +473,11 @@ def run_walk_forward_backtest(
         if started >= start_date and (sid not in series_dates or started < series_dates[sid]):
             series_dates[sid] = started
 
-    # Sort series by date
     sorted_series = sorted(series_dates.items(), key=lambda x: x[1])
     if not sorted_series:
         return {"type": "walk_forward", "error": "No series after start_date"}
 
-    # Refit schedule: cluster series into refit windows
+    # Refit schedule
     refit_windows: list[list[tuple[str, str]]] = []
     current_window: list[tuple[str, str]] = []
     window_start_date = sorted_series[0][1]
@@ -357,38 +493,44 @@ def run_walk_forward_backtest(
     if current_window:
         refit_windows.append(current_window)
 
-    # Evaluate each window
-    all_pick_results: dict[str, list[dict]] = {"ember": [], "global_popularity": [], "player_most_played": []}
+    # Accumulate results per (model, mode)
+    result_keys = [f"{name}__{mode}" for mode in modes for name in ["ember", "global_popularity", "player_most_played"]]
+    all_pick_results: dict[str, list[dict]] = {k: [] for k in result_keys}
     total_refits = 0
 
     for window in refit_windows:
-        cutoff = window[0][1]  # earliest series date in this window
+        cutoff = window[0][1]
 
-        # Fit models on data before cutoff
         ember = EmberPropensityModel(half_life=half_life, alpha=alpha)
         ember.fit(rosters, games, player_roles, champion_index=champion_index, cutoff_date=cutoff)
-
         popularity = GlobalPopularityBaseline()
         popularity.fit(rosters, games, champion_index=champion_index, cutoff_date=cutoff)
-
         most_played = PlayerMostPlayedBaseline()
         most_played.fit(rosters, games, champion_index=champion_index, cutoff_date=cutoff)
-
         total_refits += 1
 
-        # Evaluate on all series in this window
         window_sids = {sid for sid, _ in window}
         window_gids = {gid for gid, g in games.items() if g.get("series_id", "") in window_sids}
         window_rosters = [r for r in rosters if r["game_id"] in window_gids]
 
-        for name, model in [("ember", ember), ("global_popularity", popularity), ("player_most_played", most_played)]:
-            results = _evaluate_model(model, window_rosters, games, drafts)
-            all_pick_results[name].extend(results)
+        models = {"ember": ember, "global_popularity": popularity, "player_most_played": most_played}
 
-    # Aggregate
+        # Collect raw results per (model, mode)
+        for mode in modes:
+            for name, model in models.items():
+                key = f"{name}__{mode}"
+                raw = _evaluate_model(
+                    model, window_rosters, games, drafts,
+                    mode=mode,
+                    series_burn_map=series_burn_map,
+                    in_draft_map=in_draft_map,
+                )
+                all_pick_results[key].extend(raw)
+
+    # Aggregate per (model, mode)
     final_results: dict[str, dict[str, Any]] = {}
-    for name in all_pick_results:
-        pick_results = all_pick_results[name]
+    for key in result_keys:
+        pick_results = all_pick_results[key]
         metrics = _aggregate_metrics(pick_results)
         by_gn = _aggregate_by_game_number(pick_results)
         calibration = _calibration(pick_results)
@@ -397,7 +539,7 @@ def run_walk_forward_backtest(
         ci_top5 = _bootstrap_ci(pick_results, "top5", rng)
         ci_ll = _bootstrap_ci(pick_results, "log_loss", rng)
 
-        final_results[name] = {
+        final_results[key] = {
             "overall": metrics,
             "by_game_number": by_gn,
             "calibration": calibration,
@@ -411,7 +553,7 @@ def run_walk_forward_backtest(
 
     elapsed = time.perf_counter() - t0
     total_series = sum(len(w) for w in refit_windows)
-    total_pg = sum(len(v) for v in all_pick_results.values()) // 3  # divided by 3 models
+    total_pg = len(all_pick_results.get(result_keys[0], []))
 
     return {
         "type": "walk_forward",
@@ -423,6 +565,7 @@ def run_walk_forward_backtest(
         "results": final_results,
         "elapsed_s": round(elapsed, 1),
         "params": {"half_life": half_life, "alpha": alpha},
+        "modes": modes,
     }
 
 
@@ -447,7 +590,7 @@ def run_full_backtest(
     alpha: float = 5.0,
     seed: int = 42,
 ) -> dict[str, Any]:
-    """Run both holdout and walk-forward backtests."""
+    """Run both holdout and walk-forward backtests with all three modes."""
     holdout = run_holdout_backtest(
         rosters, games, drafts, player_roles,
         half_life=half_life, alpha=alpha, seed=seed,

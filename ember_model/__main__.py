@@ -159,41 +159,52 @@ def _print_backtest(result: dict):
         print(f"{'='*70}")
 
         results = bt["results"]
-        # Overall table
-        print(f"\n  {'Model':<22s} {'n':>6s} {'Top-1':>8s} {'Top-3':>8s} {'Top-5':>8s} {'LogLoss':>8s}")
-        print(f"  {'-'*22} {'-'*6} {'-'*8} {'-'*8} {'-'*8} {'-'*8}")
-        for name in ["ember", "global_popularity", "player_most_played"]:
-            m = results[name]["overall"]
-            ci = results[name]["ci_95"]
-            print(
-                f"  {name:<22s} {m['n']:6d} "
-                f"{m['top1']:7.1%} {m['top3']:7.1%} {m['top5']:7.1%} {m['log_loss']:8.3f}"
-            )
-            print(
-                f"  {'  95% CI':<22s} {'':>6s} "
-                f"[{ci['top1'][0]:.1%},{ci['top1'][1]:.1%}] "
-                f"[{ci['top3'][0]:.1%},{ci['top3'][1]:.1%}] "
-                f"[{ci['top5'][0]:.1%},{ci['top5'][1]:.1%}] "
-                f"[{ci['log_loss'][0]:.3f},{ci['log_loss'][1]:.3f}]"
-            )
+        modes = bt.get("modes", ["naive", "series_aware", "in_draft"])
+        model_names = ["ember", "global_popularity", "player_most_played"]
 
-        # By game number
-        print("\n  By game number (Ember model):")
-        ember_gn = results["ember"]["by_game_number"]
-        pop_gn = results["global_popularity"]["by_game_number"]
-        mp_gn = results["player_most_played"]["by_game_number"]
-        hdr = f"  {'G#':>3s} {'n':>5s} {'Ember T1':>9s} {'Pop T1':>9s} {'MstP T1':>9s} {'Ember T5':>9s} {'Pop T5':>9s}"
+        # Overall table per mode
+        for pred_mode in modes:
+            print(f"\n  --- Prediction mode: {pred_mode} ---")
+            print(f"  {'Model':<22s} {'n':>6s} {'Top-1':>8s} {'Top-3':>8s} {'Top-5':>8s} {'LogLoss':>8s}")
+            print(f"  {'-'*22} {'-'*6} {'-'*8} {'-'*8} {'-'*8} {'-'*8}")
+            for name in model_names:
+                key = f"{name}__{pred_mode}"
+                if key not in results:
+                    continue
+                m = results[key]["overall"]
+                ci = results[key]["ci_95"]
+                print(
+                    f"  {name:<22s} {m['n']:6d} "
+                    f"{m['top1']:7.1%} {m['top3']:7.1%} {m['top5']:7.1%} {m['log_loss']:8.3f}"
+                )
+                print(
+                    f"  {'  95% CI':<22s} {'':>6s} "
+                    f"[{ci['top1'][0]:.1%},{ci['top1'][1]:.1%}] "
+                    f"[{ci['top3'][0]:.1%},{ci['top3'][1]:.1%}] "
+                    f"[{ci['top5'][0]:.1%},{ci['top5'][1]:.1%}] "
+                    f"[{ci['log_loss'][0]:.3f},{ci['log_loss'][1]:.3f}]"
+                )
+
+        # By game number — compare Ember across modes
+        print("\n  By game number (Ember Top-5 by mode):")
+        hdr = f"  {'G#':>3s} {'n':>5s} {'naive':>8s} {'series':>8s} {'in_drft':>8s}"
         print(hdr)
-        print(f"  {'-'*3} {'-'*5} {'-'*10} {'-'*10} {'-'*10} {'-'*10} {'-'*10}")
-        for gn in sorted(set(list(ember_gn.keys()) + list(pop_gn.keys()))):
-            e = ember_gn.get(gn, {})
-            p = pop_gn.get(gn, {})
-            mp = mp_gn.get(gn, {})
-            print(
-                f"  {gn:3d} {e.get('n',0):5d} "
-                f"{e.get('top1',0):9.1%} {p.get('top1',0):9.1%} {mp.get('top1',0):9.1%} "
-                f"{e.get('top5',0):9.1%} {p.get('top5',0):9.1%}"
-            )
+        print(f"  {'-'*3} {'-'*5} {'-'*8} {'-'*8} {'-'*8}")
+        # Collect all game numbers
+        all_gns: set[int] = set()
+        for pred_mode in modes:
+            key = f"ember__{pred_mode}"
+            if key in results:
+                all_gns.update(results[key].get("by_game_number", {}).keys())
+        for gn in sorted(all_gns):
+            vals = []
+            n_val = 0
+            for pred_mode in modes:
+                key = f"ember__{pred_mode}"
+                gn_data = results.get(key, {}).get("by_game_number", {}).get(gn, {})
+                vals.append(gn_data.get("top5", 0))
+                n_val = gn_data.get("n", n_val)
+            print(f"  {gn:3d} {n_val:5d} " + " ".join(f"{v:7.1%}" for v in vals))
 
 
 def main():
