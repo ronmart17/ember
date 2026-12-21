@@ -1,19 +1,22 @@
 import { EmptyState } from '@/components/common/EmptyState'
 import { ErrorState } from '@/components/common/ErrorState'
-import { TeamLogo } from '@/components/common/TeamLogo'
-import { Skeleton } from '@/components/ui/skeleton'
+import { TeamStamp } from '@/components/common/TeamStamp'
+import { Button } from '@/components/ui/button'
+import { SketchLines } from '@/components/ui/skeleton'
 import { daysBetween, formatDate, percent, plural } from '@/lib/format'
 import { useDataInfo, usePools, usePredictions, useTeams } from '@/lib/queries'
-import type { Side } from '@/lib/scouting'
+import { LOW_SAMPLE, type Side } from '@/lib/scouting'
 import { useSeries } from '@/lib/series-context'
 import type { TeamSummary } from '@/lib/types'
-import { CalendarX, TriangleAlert, Users } from 'lucide-react'
+import { cn } from '@/lib/utils'
+import { Printer } from 'lucide-react'
 import { useEffect } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { BurnedBar } from './BurnedBar'
 import { ModelQualityBadge } from './ModelQualityBadge'
 import { OtherPlayers } from './OtherPlayers'
-import { PlayerCard, PlayerCardSkeleton, RecentBurnMark, SignatureMark } from './PlayerCard'
+import { LastSeriesMark, SignatureMark } from './marks'
+import { PlayerTable } from './PlayerTable'
 import { TeamTendencies } from './TeamTendencies'
 
 const STALE_DAYS = 60
@@ -43,9 +46,9 @@ export function TeamReport(props: TeamReportProps) {
   if (query.isError) {
     return <ErrorState title="Teams could not be loaded" error={query.error} onRetry={() => query.refetch()} />
   }
-  if (query.isPending) return <BoardSkeleton />
+  if (query.isPending) return <SketchLines rows={24} />
   if (!team) {
-    return <EmptyState icon={Users} {...noTeam} action={{ label: 'Choose teams', onClick: () => navigate('/') }} />
+    return <EmptyState {...noTeam} action={{ label: 'Choose teams', onClick: () => navigate('/') }} />
   }
   return <Report key={team.team_id} {...props} team={team} />
 }
@@ -66,34 +69,50 @@ function Report({ side, heading, team }: TeamReportProps & { team: TeamSummary }
   // Teams that lost their lineup (or a window that ends before it) still get a board
   const board = inLineup.length ? inLineup : players.slice(0, 5)
   const others = players.filter((p) => !board.includes(p))
-  const maxProbability = Math.max(
-    0.01,
-    ...board.flatMap((p) => byPlayer.get(p.player_id)?.predictions.map((c) => c.probability) ?? []),
-  )
 
   return (
-    <div className="space-y-4">
-      <header className="flex items-center gap-4">
-        <TeamLogo name={team.name} side={side} large />
+    <div className="space-y-5">
+      <header className="flex items-start gap-6 print:flex-wrap print:gap-y-1">
+        <TeamStamp name={team.name} side={side} size="lg" />
         <div className="min-w-0 flex-1">
-          <h1 className="truncate text-2xl font-bold tracking-tight">
-            {team.name} <span className="font-normal text-ember-muted">{heading}</span>
+          <h1
+            className={cn(
+              'truncate text-[40px] leading-11 font-extrabold print:text-[28px] print:leading-8',
+              side === 'our' && 'text-ballpoint print:text-graphite',
+            )}
+          >
+            {team.name}
           </h1>
-          <p className="truncate text-sm text-ember-muted">
-            {latest
-              ? `Last series: ${plural(latest.games, 'game')} vs ${latest.opponent_name}, ${formatDate(latest.date)}`
-              : ' '}
+          <p className="mt-1">
+            {heading}
+            {latest && (
+              <span className="text-soft">
+                . Last series: {plural(latest.games, 'game')} vs {latest.opponent_name}, {formatDate(latest.date)}
+              </span>
+            )}
           </p>
+          {info && (
+            <p className="hidden text-soft print:block">
+              {info.source === 'synthetic' ? 'Demo data, fictional teams' : 'Match data by GRID'}, up to{' '}
+              {formatDate(info.last_game)}. Best of {config.bestOf}.
+            </p>
+          )}
         </div>
-        <ModelQualityBadge />
+        <div className="flex flex-col items-end gap-2 print:basis-full print:items-start">
+          <Button onClick={() => globalThis.print()} disabled={!players.length}>
+            <Printer className="size-4" aria-hidden />
+            Print scouting sheet
+          </Button>
+          <ModelQualityBadge />
+        </div>
       </header>
 
       <BurnedBar />
 
       {idleDays > STALE_DAYS && latest && (
-        <p className="flex items-center gap-2.5 rounded-md border border-ember-warning/30 bg-ember-warning/10 px-4 py-2.5 text-sm">
-          <TriangleAlert className="size-4 shrink-0 text-ember-warning" aria-hidden />
-          No games since {formatDate(latest.date)}, so predictions lean on what others in each role play.
+        <p>
+          <strong className="font-semibold">No games since {formatDate(latest.date)}.</strong> Predictions lean on what
+          others in each role play.
         </p>
       )}
 
@@ -104,10 +123,9 @@ function Report({ side, heading, team }: TeamReportProps & { team: TeamSummary }
       {pools.isError ? (
         <ErrorState title="Champion pools could not be loaded" error={pools.error} onRetry={() => pools.refetch()} />
       ) : pools.isPending ? (
-        <CardsSkeleton />
+        <SketchLines rows={24} />
       ) : players.length === 0 ? (
         <EmptyState
-          icon={CalendarX}
           title={`No ${team.name} games in the selected dates`}
           description="Widen the date window to see their champion pools."
           action={{ label: 'Use all games', onClick: () => setWindow({}) }}
@@ -115,24 +133,13 @@ function Report({ side, heading, team }: TeamReportProps & { team: TeamSummary }
       ) : (
         <>
           <section aria-label="Players">
-            <div className="grid grid-cols-5 items-start gap-3">
-              {board.map((p, i) => (
-                <PlayerCard
-                  key={p.player_id}
-                  index={i}
-                  player={p}
-                  prediction={byPlayer.get(p.player_id)}
-                  latestSeries={latest}
-                  burned={burned}
-                  side={side}
-                  maxProbability={maxProbability}
-                />
-              ))}
-            </div>
+            <PlayerTable players={board} predictions={byPlayer} latestSeries={latest} burned={burned} />
             <Legend halfLife={predictions.data?.half_life_days} windowed={Boolean(dateFrom || dateTo)} />
           </section>
-          <TeamTendencies teamId={team.team_id} window={window} side={side} />
-          <OtherPlayers players={others} side={side} />
+          <div className="space-y-10 pt-5">
+            <TeamTendencies teamId={team.team_id} window={window} side={side} />
+            <OtherPlayers players={others} />
+          </div>
         </>
       )}
     </div>
@@ -141,12 +148,18 @@ function Report({ side, heading, team }: TeamReportProps & { team: TeamSummary }
 
 function Legend({ halfLife, windowed }: { halfLife: number | undefined; windowed: boolean }) {
   return (
-    <div className="mt-3 flex flex-wrap gap-x-6 gap-y-1 text-xs text-ember-muted">
+    <div className="mt-2 flex flex-wrap gap-x-6 gap-y-1 text-[13px] text-soft">
       <span className="flex items-center gap-1.5">
         <SignatureMark /> Signature: 5+ games, {percent(0.55)}+ won
       </span>
       <span className="flex items-center gap-1.5">
-        <RecentBurnMark /> Recently burned: played in the last series
+        <LastSeriesMark /> Played last series
+      </span>
+      <span className="flex items-center gap-1.5">
+        <span aria-hidden className="hatch h-2.5 w-6" /> Estimate
+      </span>
+      <span className="flex items-center gap-1.5">
+        <span aria-hidden className="hatch-low h-2.5 w-6" /> Low sample, under {LOW_SAMPLE} games
       </span>
       {halfLife && (
         <span>
@@ -154,26 +167,6 @@ function Legend({ halfLife, windowed }: { halfLife: number | undefined; windowed
           every {halfLife} days
         </span>
       )}
-    </div>
-  )
-}
-
-function CardsSkeleton() {
-  return (
-    <div className="grid grid-cols-5 gap-3" role="status" aria-label="Loading players">
-      {Array.from({ length: 5 }, (_, i) => (
-        <PlayerCardSkeleton key={i} />
-      ))}
-    </div>
-  )
-}
-
-function BoardSkeleton() {
-  return (
-    <div className="space-y-4">
-      <Skeleton className="h-14 w-96" />
-      <Skeleton className="h-14" />
-      <CardsSkeleton />
     </div>
   )
 }

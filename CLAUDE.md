@@ -19,7 +19,7 @@ Deadline: **12 Jan 2027, 20:00 CET**. Judges include Cloud9's LoL Head Coach, Cl
 | Design (complete product, not a PoC) | 5 polished screens, coherent design system, empty/loading/error states, one-command run, demo mode |
 | Potential impact (demonstrated, real audience) | **Backtest panel** with real hit-rates vs baseline on held-out 2026 series; workflow built around a coach's real prep night |
 | Quality of the idea (novel) | Series-level Fearless planning + Monte Carlo simulation + pool-health economics; nobody else simulates whole series |
-| Presentation | The "burning cards" series board gives an instantly readable wow moment for the 3-min video |
+| Presentation | The red-marker cross-out on the series sheet gives an instantly readable wow moment for the 3-min video |
 
 **Non-goals (do NOT build):** predicting match winners, generic counter-pick tables, chatbots, crypto, anything that needs live Riot API keys.
 
@@ -109,18 +109,46 @@ Primary user: a pro team's head coach/analyst preparing a Bo3/Bo5 the night befo
 2. **Scouting Report (opponent)** — one card per enemy player: role, pool depth gauge, comfort champions (Data Dragon icons, games, WR, last played), predicted top picks with probability bars, "signature" picks. Team panel: ban tendencies, first-rotation priorities, **Fearless spend curve** (what they play in G1 vs G4–5). Every number has a tooltip with n.
 3. **Our Pool / Scrim Ledger** — same cards for our team; add scrim results in 2 clicks (champion, role, W/L, comfort 1–5) or CSV import; stored locally (SQLite in `~/.ember_cache`). Visual diff "official vs scrim pool".
 4. **Series Simulator (hero screen)** — 3 or 5 columns (games). Champions are cards. Recommended plan per game (Save / Burn / Ban chips). **Pool health bars** per player across games. "What if" drawer: lock a pick or a ban in game N and re-simulate instantly.
-5. **Live Series Mode** — between games, mark what was played; played champions **burn into ash** (Framer Motion: ember glow → char → ash particles, 900 ms, respects reduced-motion), columns re-rank, plan recalculates, pool bars drain. This is the video wow moment.
+5. **Live Series Mode** — between games, mark what was played; played champions get **crossed out with a red marker stroke** (animated SVG stroke, then the row moves to the burned list; respects reduced-motion), columns re-rank, plan recalculates, pool bars drain. This is the video wow moment.
 6. **Model Credibility** — backtest results vs baselines, calibration chart, data coverage, limitations written honestly.
 7. **About** — what Ember is, data sources, Riot legal notice, JetBrains tools used.
 
-**Design system (must look like a product a team would pay for):**
-- Dark theme. Background `#0B0F17`, surfaces `#121826` / `#182033`, borders `#24304A`, text `#E6EDF7` / muted `#8A97B1`.
-- Accent "sky" `#29B6F6` (Cloud9-like blue) for primary actions and our team; opponent accent `#E85D75`; **ember** `#FF7A1A` → `#FFB347` gradient only for burned/fearless states; success `#3DDC97`, warning `#F7C948`.
-- Typography: Inter (UI), JetBrains Mono (numbers). Tabular numbers. 8-pt spacing grid, 12–16 px radius, subtle shadows, no clutter.
-- Components: shadcn/ui (Radix) + Tailwind; charts with Recharts or visx; icons lucide-react.
-- Every view has skeleton loading, empty state with a helpful CTA, and an error state with retry. Keyboard accessible, WCAG AA contrast, `prefers-reduced-motion` respected.
-- Micro-interactions: hover lifts on cards, number count-up on load, smooth column re-order (layout animations).
-- No lorem ipsum anywhere. No console errors. Lighthouse ≥ 90 performance/accessibility on the built frontend.
+**Design system — "The Scouting Sheet" (replaces the earlier dark dashboard; do not reuse it):**
+
+Concept: Ember looks like a precise, printed scouting sheet that a pro coaching staff works on before and during a series. Under Fearless Draft coaches literally cross champions off a list; Ember does exactly that with a red marker stroke. One memorable thing (the red cross-out), everything else quiet, dense and exact like a technical drawing.
+
+Palette (light only, no dark theme):
+- Desk `#E6EAEE` (page background, cool grey, not cream)
+- Sheet `#FBFCFD` (the paper the data sits on)
+- Rule `#D3DAE2` (grid and row rules, 1px) · Rule strong `#AEB8C4`
+- Graphite `#2A2E35` (all body text and opponent data) · Graphite soft `#5E6671` (secondary text)
+- Ballpoint blue `#1E4FD6` (our team, links, focus)
+- Marker red `#D3262B` — ONLY for Fearless burns (cross-outs, burned counts). Never decorative, never for errors.
+- Highlighter `#FFE36E` used at ~55% behind text, ONLY for the model's top prediction / signature picks.
+- Pencil green `#2F7D4F` for success states only.
+
+Type:
+- Headings and team/player names: Archivo (600–800, semi-condensed width). Big, tight tracking, sentence case.
+- Body and data: IBM Plex Sans with `font-variant-numeric: tabular-nums`. No monospace for labels.
+- Coach annotations only (recommendation reasons, scrim notes, "why" lines): Kalam, small, ballpoint blue, slightly rotated (-0.5deg) as if written in the margin. Never for UI controls or numbers.
+
+Layout and surfaces:
+- Sheets, not cards: square corners (radius 0–2px), 1px graphite or rule border, no shadows except a single 1px offset "paper" shadow on the sheet itself.
+- A faint 8px grid on the sheet background (rule colour at ~35%); a thin red-pink margin line on the left of each sheet, like a scouting pad.
+- Dense tables with row rules instead of grids of identical cards. Player sections are rows/columns of a sheet, separated by rules, left-aligned.
+- Probability bars are pencil-hatched (diagonal hatch pattern in graphite), not solid rounded pills.
+- Team identity: colored initials in a stamped square (ink-stamp look: 2px border, slight rotation), never logos.
+- Navigation: left tabs styled like sheet dividers/tabs in a binder, not a dark sidebar.
+
+Motion (only when it shows what changed):
+- Burn: an SVG red marker stroke draws across the champion name (~350 ms, slight wobble path), then the icon desaturates and the row drops to the "burned" list. Respect prefers-reduced-motion (instant strike-through).
+- No fade-up entrances, no hover lifts on every element, no count-up animations.
+
+Must have:
+- "Print scouting sheet" button with a print stylesheet (A4/Letter, black & white friendly).
+- Sentence case everywhere. No ALL-CAPS labels, no eyebrow labels above headings, no "A · B · C" meta strings, no arrows appended to buttons, no gradients, no glow, no neon, no glassmorphism.
+- Every number keeps its tooltip with sample size; empty, loading (pencil-sketch skeleton lines) and error states stay.
+- Keyboard accessible, WCAG AA contrast, looks right at 1440×900 and 1280×800.
 
 ## 7. Quality bar (definition of done for the whole project)
 

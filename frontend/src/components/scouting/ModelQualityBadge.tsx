@@ -1,13 +1,11 @@
-import { Skeleton } from '@/components/ui/skeleton'
 import { Tip } from '@/components/ui/tooltip'
 import { formatDate, percent } from '@/lib/format'
 import { useModelQuality } from '@/lib/queries'
-import { ShieldCheck } from 'lucide-react'
 import { Link } from 'react-router-dom'
 
 export function ModelQualityBadge() {
   const { data: q, isPending } = useModelQuality()
-  if (isPending) return <Skeleton className="h-10 w-72" />
+  if (isPending) return null
 
   const measured = q?.available && q.ember_top5 !== null && q.baseline_top5 !== null
   return (
@@ -25,19 +23,15 @@ export function ModelQualityBadge() {
         )
       }
     >
-      <Link
-        to="/credibility"
-        className="flex items-center gap-2.5 rounded-sm border border-ember-border bg-ember-surface px-3 py-2 text-xs text-ember-muted transition-colors hover:border-ember-sky/50"
-      >
-        <ShieldCheck className="size-4 shrink-0 text-ember-sky" aria-hidden />
+      <Link to="/credibility" className="text-soft underline decoration-rule-strong underline-offset-4 hover:text-graphite">
         {measured ? (
-          <span>
-            Top-5 hit rate <strong className="num text-ember-text">{percent(q.ember_top5!, 1)}</strong> vs{' '}
-            <span className="num text-ember-text">{percent(q.baseline_top5!, 1)}</span> baseline,{' '}
-            <span className="num">n={q.n.toLocaleString('en-US')}</span>
-          </span>
+          <>
+            Top-5 hit rate <strong className="text-graphite">{percent(q.ember_top5!, 1)}</strong> vs{' '}
+            <strong className="text-graphite">{percent(q.baseline_top5!, 1)}</strong> (most-played baseline), n=
+            {q.n.toLocaleString('en-US')}
+          </>
         ) : (
-          <span>Model accuracy not measured here</span>
+          'Model accuracy not measured here'
         )}
       </Link>
     </Tip>

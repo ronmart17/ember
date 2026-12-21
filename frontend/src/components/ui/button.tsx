@@ -3,16 +3,16 @@ import { cva, type VariantProps } from 'class-variance-authority'
 import type { ComponentProps } from 'react'
 
 const button = cva(
-  'inline-flex items-center justify-center gap-2 rounded-md font-semibold transition-colors disabled:cursor-not-allowed',
+  'inline-flex items-center justify-center gap-2 rounded-sm border font-medium disabled:cursor-not-allowed print:hidden',
   {
     variants: {
       variant: {
         primary:
-          'bg-ember-sky text-ember-bg hover:bg-ember-sky/85 disabled:bg-ember-surface-2 disabled:text-ember-muted',
-        outline: 'border border-ember-border bg-ember-surface-2 text-ember-text hover:bg-ember-border',
-        ghost: 'text-ember-muted hover:bg-ember-surface-2 hover:text-ember-text',
+          'border-ballpoint bg-ballpoint text-sheet hover:bg-graphite hover:border-graphite disabled:border-rule-strong disabled:bg-desk disabled:text-soft',
+        outline: 'border-graphite bg-sheet hover:bg-desk',
+        link: 'border-transparent text-ballpoint underline underline-offset-2 hover:text-graphite',
       },
-      size: { sm: 'h-8 px-3 text-xs', md: 'h-10 px-4 text-sm', lg: 'h-14 px-6 text-base' },
+      size: { sm: 'h-7 px-2.5 text-[13px]', md: 'h-9 px-3.5', lg: 'h-12 px-6 text-base' },
     },
     defaultVariants: { variant: 'outline', size: 'md' },
   },

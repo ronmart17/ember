@@ -1,70 +1,152 @@
 @import 'tailwindcss';
-@import '@fontsource-variable/inter';
-@import '@fontsource-variable/jetbrains-mono';
+@import '@fontsource-variable/archivo/wdth.css';
+@import '@fontsource-variable/ibm-plex-sans';
+@import '@fontsource/kalam/400.css';
 
+/* "The Scouting Sheet", see CLAUDE.md section 6 */
 @theme {
-  --color-ember-bg: #0b0f17;
-  --color-ember-surface: #121826;
-  --color-ember-surface-2: #182033;
-  --color-ember-border: #24304a;
-  --color-ember-text: #e6edf7;
-  --color-ember-muted: #8a97b1;
-  --color-ember-sky: #29b6f6;
-  --color-ember-opponent: #e85d75;
-  /* Fire is reserved for burned / Fearless states */
-  --color-ember-fire: #ff7a1a;
-  --color-ember-fire-end: #ffb347;
-  --color-ember-success: #3ddc97;
-  --color-ember-warning: #f7c948;
+  --color-*: initial;
+  --color-desk: #e6eaee;
+  --color-tab: #d6dde4;
+  --color-sheet: #fbfcfd;
+  --color-rule: #d3dae2;
+  --color-rule-strong: #aeb8c4;
+  --color-graphite: #2a2e35;
+  --color-soft: #5e6671;
+  --color-ballpoint: #1e4fd6;
+  --color-marker: #d3262b; /* Fearless burns only */
+  --color-highlighter: #ffe36e; /* top prediction and signature picks only */
+  --color-margin: #dd8f97;
 
-  --font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
-  --font-mono: 'JetBrains Mono Variable', ui-monospace, monospace;
+  --font-sans: 'IBM Plex Sans Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-heading: 'Archivo Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-hand: 'Kalam', cursive;
 
-  --radius-sm: 6px;
-  --radius-md: 12px;
-  --radius-lg: 16px;
-
-  /* Below this the sidebar becomes a rail, so five player cards still fit */
-  --breakpoint-wide: 1360px;
+  --radius-*: initial;
+  --radius-sm: 2px;
 }
 
 @layer base {
   :root {
-    color-scheme: dark;
+    color-scheme: light;
   }
   body {
-    background-color: var(--color-ember-bg);
-    color: var(--color-ember-text);
+    background-color: var(--color-desk);
+    color: var(--color-graphite);
     font-family: var(--font-sans);
-    -webkit-font-smoothing: antialiased;
+    font-size: 14px;
+    line-height: 20px;
+    font-variant-numeric: tabular-nums;
+  }
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-heading);
+    font-stretch: 88%;
+    font-weight: 700;
+    letter-spacing: -0.012em;
+    word-spacing: 0.1em;
+  }
+  th {
+    font-weight: 500;
+    text-align: left;
+    color: var(--color-soft);
   }
   button:not(:disabled) {
     cursor: pointer;
   }
   :focus-visible {
-    outline: 2px solid var(--color-ember-sky);
-    outline-offset: 2px;
+    outline: 2px solid var(--color-ballpoint);
+    outline-offset: 1px;
   }
 }
 
-@utility num {
-  font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
+/* Paper: 8px grid, margin line, one-pixel offset shadow */
+@utility sheet {
+  --grid: color-mix(in srgb, var(--color-rule) 35%, transparent);
+  position: relative;
+  padding: 32px 32px 40px 64px;
+  border: 1px solid var(--color-rule-strong);
+  background-color: var(--color-sheet);
+  background-image:
+    linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+  background-size: 8px 8px;
+  box-shadow: 1px 1px 0 var(--color-rule-strong);
+  &::before {
+    content: '';
+    position: absolute;
+    inset-block: 0;
+    left: 40px;
+    width: 1px;
+    background: var(--color-margin);
+  }
 }
 
-@utility eyebrow {
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--color-ember-muted);
+/* SVG tiles, because gradients print badly. Estimates are pencil-hatched, counts are filled in, thin samples are sparse and dashed */
+@utility hatch {
+  border: 1px solid var(--color-graphite);
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='5' height='5'%3E%3Cpath d='M-1 1L1 -1M0 5L5 0M4 6L6 4' stroke='%232a2e35'/%3E%3C/svg%3E");
+}
+@utility hatch-low {
+  border: 1px dashed var(--color-soft);
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10'%3E%3Cpath d='M-1 1L1 -1M0 10L10 0M9 11L11 9' stroke='%235e6671'/%3E%3C/svg%3E");
 }
 
-@media (prefers-reduced-motion: reduce) {
-  *,
-  ::before,
-  ::after {
-    animation-duration: 0.01ms !important;
-    transition-duration: 0.01ms !important;
+@utility name {
+  font-family: var(--font-heading);
+  font-stretch: 88%;
+  font-weight: 700;
+  letter-spacing: -0.012em;
+    word-spacing: 0.1em;
+}
+
+/* Coach annotations only. Never controls or numbers. */
+@utility note {
+  font-family: var(--font-hand);
+  font-size: 14px;
+  line-height: 18px;
+  color: var(--color-ballpoint);
+  transform: rotate(-0.5deg);
+}
+
+@utility highlight {
+  background: linear-gradient(transparent 12%, rgb(255 227 110 / 0.55) 12% 92%, transparent 92%);
+  box-decoration-break: clone;
+  padding-inline: 3px;
+  margin-inline: -3px;
+}
+
+@media print {
+  @page {
+    margin: 11mm;
+  }
+  :root {
+    font-size: 14px;
+  }
+  body {
+    background: #fff;
+    font-size: 11px;
+    line-height: 15px;
+  }
+  * {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .sheet {
+    padding: 0;
+    border: 0;
+    box-shadow: none;
+    background: #fff;
+    &::before {
+      display: none;
+    }
+  }
+  tbody,
+  tr,
+  .keep-together {
+    break-inside: avoid;
+  }
+  h2 {
+    break-after: avoid;
   }
 }

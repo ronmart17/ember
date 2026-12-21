@@ -1,16 +1,20 @@
 import type { ReactNode } from 'react'
-import { Sidebar } from './Sidebar'
+import { BinderTabs } from './BinderTabs'
 import { TopBar } from './TopBar'
 
 export function AppShell({ children }: { children: ReactNode }) {
   return (
-    <div className="flex h-screen overflow-hidden">
-      <Sidebar />
-      <div className="flex min-w-0 flex-1 flex-col">
+    <div className="flex min-h-screen print:block">
+      <svg aria-hidden className="absolute size-0">
+        <filter id="ink">
+          <feTurbulence type="fractalNoise" baseFrequency="0.35" numOctaves="2" seed="4" result="noise" />
+          <feDisplacementMap in="SourceGraphic" in2="noise" scale="1.6" />
+        </filter>
+      </svg>
+      <BinderTabs />
+      <div className="min-w-0 flex-1 pr-6 pb-8 print:p-0">
         <TopBar />
-        <main className="flex-1 overflow-y-auto px-6 py-5">
-          <div className="mx-auto max-w-[1440px]">{children}</div>
-        </main>
+        <main className="sheet min-h-[calc(100vh-88px)] max-w-[1280px] print:max-w-none">{children}</main>
       </div>
     </div>
   )

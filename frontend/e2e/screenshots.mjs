@@ -33,8 +33,8 @@ const capture = async ([width, height], shot) => {
   const page = await context.newPage()
   page.on('console', (m) => m.type() === 'error' && console.log(`${shot.name} ${width}: ${m.text()}`))
   await page.goto(base + shot.path, { waitUntil: 'networkidle' })
-  if (shot.scroll) await page.getByRole('main').evaluate((el) => el.scrollTo(0, el.scrollHeight))
-  await page.waitForTimeout(1800) // entry animations
+  if (shot.scroll) await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
+  await page.waitForTimeout(500)
   await page.screenshot({ path: `${out}${shot.name}-${width}x${height}.png` })
   await context.close()
 }

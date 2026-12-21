@@ -1,4 +1,4 @@
-import { TeamLogo } from '@/components/common/TeamLogo'
+import { TeamStamp } from '@/components/common/TeamStamp'
 import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { formatDate, plural } from '@/lib/format'
@@ -24,36 +24,38 @@ export function TeamSelector({ side, label, teams, value, onChange }: TeamSelect
   const labelId = `${side}-team-label`
 
   return (
-    <div className="min-w-0">
-      <span
-        id={labelId}
-        className={cn('mb-2 block text-sm font-semibold', side === 'our' ? 'text-ember-sky' : 'text-ember-opponent')}
-      >
+    <div>
+      <h2 id={labelId} className="text-base leading-6">
         {label}
-      </span>
+      </h2>
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger
           id={`${side}-team`}
           aria-labelledby={`${labelId} ${side}-team`}
           className={cn(
-            'flex h-20 w-full items-center gap-4 rounded-md border bg-ember-surface-2 px-4 text-left transition-colors',
-            side === 'our'
-              ? 'border-ember-border hover:border-ember-sky/50 data-[state=open]:border-ember-sky'
-              : 'border-ember-border hover:border-ember-opponent/50 data-[state=open]:border-ember-opponent',
+            'flex h-24 w-full items-center gap-5 border-b text-left hover:bg-desk/60',
+            side === 'our' ? 'border-ballpoint' : 'border-graphite',
           )}
         >
           {value ? (
             <>
-              <TeamLogo name={value.name} side={side} large />
+              <TeamStamp name={value.name} side={side} size="lg" />
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-base font-semibold">{value.name}</span>
-                <span className="block truncate text-xs text-ember-muted">{describe(value)}</span>
+                <span
+                  className={cn('name block truncate text-[34px] leading-10', side === 'our' && 'text-ballpoint')}
+                >
+                  {value.name}
+                </span>
+                <span className="block truncate text-soft">{describe(value)}</span>
               </span>
             </>
           ) : (
-            <span className="flex-1 text-sm text-ember-muted">Choose a team</span>
+            <>
+              <span aria-hidden className="size-16 shrink-0 border-2 border-dashed border-rule-strong" />
+              <span className="name flex-1 text-[28px] text-soft">Choose a team</span>
+            </>
           )}
-          <ChevronsUpDown className="size-4 shrink-0 text-ember-muted" aria-hidden />
+          <ChevronsUpDown className="mr-2 size-5 shrink-0 text-soft" aria-hidden />
         </PopoverTrigger>
         <PopoverContent className="w-(--radix-popover-trigger-width)">
           <Command label={`Search ${label.toLowerCase()}`}>
@@ -70,12 +72,10 @@ export function TeamSelector({ side, label, teams, value, onChange }: TeamSelect
                     setOpen(false)
                   }}
                 >
-                  <TeamLogo name={t.name} side={side} />
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate font-medium">{t.name}</span>
-                    <span className="block truncate text-xs text-ember-muted">{describe(t)}</span>
-                  </span>
-                  {value?.team_id === t.team_id && <Check className="size-4 text-ember-sky" aria-label="Selected" />}
+                  <TeamStamp name={t.name} side={side} size="sm" />
+                  <span className="min-w-0 flex-1 truncate font-medium">{t.name}</span>
+                  <span className="text-soft">{describe(t)}</span>
+                  <Check className={cn('size-4', value?.team_id !== t.team_id && 'invisible')} aria-hidden />
                 </CommandItem>
               ))}
             </CommandList>

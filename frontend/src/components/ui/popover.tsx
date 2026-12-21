@@ -13,7 +13,7 @@ export function PopoverContent({ className, ...props }: ComponentProps<typeof Pr
         sideOffset={6}
         collisionPadding={12}
         className={cn(
-          'z-50 overflow-hidden rounded-md border border-ember-border bg-ember-surface shadow-2xl shadow-black/50',
+          'z-50 overflow-hidden rounded-sm border border-graphite bg-sheet',
           className,
         )}
         {...props}

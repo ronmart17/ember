@@ -3,6 +3,8 @@ import type { ChampionStat, DraftTendencies } from './types'
 export type Side = 'our' | 'opponent'
 
 export const COMFORT_GAMES = 3
+/** Below this many games a figure is drawn as a low sample */
+export const LOW_SAMPLE = 10
 const SIGNATURE_GAMES = 5
 const SIGNATURE_WIN_RATE = 0.55
 
@@ -40,4 +42,23 @@ export function spendCurve(byGame: DraftTendencies['pick_order_by_game_number'])
       }
     })
     .sort((a, b) => a.game - b.game)
+}
+
+interface NoteInput {
+  top: string | undefined
+  stat: ChampionStat | undefined
+  playedLastSeries: boolean
+  lowSample: boolean
+  /** The player's most-played champion, when it is already burned */
+  burnedFavourite: string | undefined
+}
+
+/** The margin note next to a player: why the top prediction is what it is. No numbers. */
+export function whyNote({ top, stat, playedLastSeries, lowSample, burnedFavourite }: NoteInput): string | null {
+  if (!top) return null
+  if (lowSample) return 'Few games on record, so this leans on what others in the role play'
+  if (burnedFavourite) return `${burnedFavourite} is gone, watch for ${top}`
+  if (!stat || stat.games < COMFORT_GAMES) return `${top} is popular in the role, but rare for this player`
+  if (isSignature(stat)) return playedLastSeries ? `${top} works, and came out last series too` : `${top} is a proven pick`
+  return playedLastSeries ? `${top} is a regular, and came out last series` : `${top} is a regular pick`
 }

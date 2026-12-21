@@ -19,7 +19,7 @@ export function Tip({ content, children, side = 'top' }: {
           side={side}
           sideOffset={6}
           collisionPadding={12}
-          className="z-50 max-w-72 rounded-sm border border-ember-border bg-ember-surface-2 px-3 py-2 text-xs leading-relaxed text-ember-text shadow-xl shadow-black/40"
+          className="z-50 max-w-72 rounded-sm border border-graphite bg-sheet px-3 py-2 text-[13px] leading-[18px]"
         >
           {content}
         </Primitive.Content>

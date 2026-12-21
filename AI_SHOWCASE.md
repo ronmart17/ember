@@ -123,6 +123,12 @@
   - `dev.ps1` did not run on Windows PowerShell 5.1, and a "to" date left out the games of that day
   - Demo teams reported games as series
 
+### 2026-12-21 — Phase 3b: "The Scouting Sheet" redesign (in review)
+- **Agent / model:** Claude Agent (Opus 5.6) via Claude Code
+- **Why:** the human rejected the dark dashboard because it looked like every AI-generated app, and wrote a new design system in `CLAUDE.md` section 6: a printed scouting sheet where burned champions are crossed off in red marker.
+- **What the agent produced:** new visual language on every screen, one ruled table for the lineup instead of five cards, binder tabs, ink-stamp initials, red cross-out, print stylesheet (A4 and Letter), US-format dates. Filled bars are counts, hatched bars are model estimates, sparse dashed bars are samples under 10 games.
+- **What the human corrected or decided:** red only for Fearless burns (a clock now marks "played last series"), baseline named in the accuracy line, low samples labelled, and how much of the probability the five picks cover. Setup and Scouting are reviewed before the rest is polished.
+
 ## Lessons learned
 - Compare models under identical conditions, including in the marketing line: a masked model against an unmasked baseline looks 7 points better than it is.
 - An interrupted agent session is recoverable if the plan and the human's corrections are written down. Keep them in the repo, not only in the chat.
