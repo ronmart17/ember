@@ -110,7 +110,7 @@ def cmd_simulate_timing(args):
 
     from backend.app import app
 
-    with TestClient(app) as client:
+    with TestClient(app, base_url="http://localhost") as client:
         teams = sorted(client.get("/api/teams").json()["teams"], key=lambda t: -t["series_count"])
         for n_sims, bo in [(1000, 3), (5000, 3), (1000, 5), (5000, 5)]:
             result = client.post("/api/simulate", json={

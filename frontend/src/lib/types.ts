@@ -129,8 +129,6 @@ export interface ChampionMapping {
   /** null: no icon known. Never derive a key from the name. */
   ddragon_key: string | null;
   tags: string[];
-  /** False for champions only ever banned: the model cannot place them */
-  picked: boolean;
 }
 
 export interface ChampionsResponse {
@@ -173,7 +171,9 @@ export interface PlayerPrediction {
   in_lineup: boolean;
   total_games: number;
   effective_games: number;
-  predictions: { champion: string; probability: number }[];
+  /** Scrims counted in, for our own team */
+  scrims: number;
+  predictions: { champion: string; probability: number; official_probability: number }[];
   last_series_picks: { champion: string; game_number: number }[];
   /** Share of their usual picks not burned in this series */
   pool_left: number;
@@ -233,6 +233,8 @@ export interface PlanItem {
   player_name: string;
   reason: string;
   detail: string;
+  /** hidden: never played on stage. comfort: only scrims make it a comfort pick */
+  scrim: 'hidden' | 'comfort' | null;
 }
 
 export interface GamePlan {
@@ -247,6 +249,8 @@ export interface PlayerPoolHealth {
   role: string;
   team: TeamKey;
   comfort_total: number;
+  /** Part of the total */
+  comfort_from_scrims: number;
   games: { game: number; pool_left: number; comfort_left: number; at_least_3: number }[];
 }
 
@@ -261,6 +265,8 @@ export interface SimulateResponse {
   comfort_without_plan: number;
   comfort_by_game: { game: number; with_plan: number; without_plan: number }[];
   adjustments: { champion: string; direction: 'buff' | 'nerf'; multiplier: number; games_seen: number }[];
+  /** Ours. The simulated opponent does not know them */
+  scrims_used: number;
 }
 
 export type PredictionMode = 'naive' | 'series_aware' | 'in_draft';
@@ -300,4 +306,49 @@ export interface BacktestSection {
 export interface BacktestResponse {
   holdout: BacktestSection;
   walk_forward: BacktestSection;
+}
+
+export interface ScrimInput {
+  player_id: string;
+  champion: string;
+  /** YYYY-MM-DD */
+  played_on: string;
+  won: boolean;
+  comfort: number;
+}
+
+export interface ScrimEntry extends ScrimInput {
+  id: number;
+  player_name: string;
+}
+
+export interface ScrimPoolRow {
+  player_id: string;
+  player_name: string;
+  champion: string;
+  official_games: number;
+  official_wins: number;
+  scrim_games: number;
+  scrim_wins: number;
+  mean_comfort: number;
+  official_probability: number;
+  probability: number;
+  comfort_from_scrims: boolean;
+}
+
+export interface ScrimsResponse {
+  /** Official games per scrim at comfort 3 */
+  weight: number;
+  /** Newest first */
+  entries: ScrimEntry[];
+  pool: ScrimPoolRow[];
+}
+
+export interface ScrimCsvRow {
+  line: number;
+  text: string;
+  entry: ScrimInput | null;
+  player_name: string | null;
+  error: string | null;
+  duplicate: boolean;
 }

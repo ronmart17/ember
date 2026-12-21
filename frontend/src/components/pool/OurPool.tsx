@@ -7,7 +7,7 @@ export function OurPool() {
       heading="Champion pool"
       noTeam={{
         title: 'Your team is not set',
-        description: 'Choose your team to see each player’s pool the way opponents see it.',
+        description: 'Choose your team to see each player’s pool, on stage and in scrims.',
       }}
     />
   )

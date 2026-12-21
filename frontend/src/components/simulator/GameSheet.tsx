@@ -1,6 +1,7 @@
 import { ChampionIcon } from '@/components/common/ChampionIcon'
 import { CrossOut } from '@/components/common/CrossOut'
 import { SketchLines } from '@/components/ui/skeleton'
+import { Tip } from '@/components/ui/tooltip'
 import { type PlayedGame, SIDE_LABEL } from '@/lib/series'
 import type { GamePlan, LockedAction, MapSide, TeamKey } from '@/lib/types'
 import { X } from 'lucide-react'
@@ -12,13 +13,16 @@ interface GameSheetProps {
   names: Record<TeamKey, string>
   played: PlayedGame | undefined
   plan: GamePlan | undefined
+  /** What the plan gives up in this game, if anything */
+  cost: string | null
+  nSims: number | undefined
   locks: LockedAction[]
   playerName: (playerId: string) => string
   onUnlock: (lock: LockedAction) => void
 }
 
 /** One game of the series: what was played, or what to do in it. */
-export function GameSheet({ game, side, names, played, plan, locks, playerName, onUnlock }: GameSheetProps) {
+export function GameSheet({ game, side, names, played, plan, cost, nSims, locks, playerName, onUnlock }: GameSheetProps) {
   return (
     <section
       aria-label={`Game ${game}`}
@@ -60,7 +64,18 @@ export function GameSheet({ game, side, names, played, plan, locks, playerName, 
           </ul>
         </>
       ) : plan ? (
-        <PlanItems items={plan.items} />
+        <>
+          {cost && (
+            <Tip
+              content={`Share of our picks that are comfort champions, without and with the plan, in ${nSims?.toLocaleString('en-US')} simulated series.`}
+            >
+              <p tabIndex={0} className="note border-b border-rule py-2">
+                {cost}
+              </p>
+            </Tip>
+          )}
+          <PlanItems items={plan.items} />
+        </>
       ) : (
         <SketchLines rows={12} />
       )}

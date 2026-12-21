@@ -17,7 +17,6 @@ from typing import Annotated, Any
 import numpy as np
 import pandas as pd
 from fastapi import APIRouter, FastAPI, HTTPException, Query
-from fastapi.middleware.cors import CORSMiddleware
 
 from backend.models import (
     AfterTuning,
@@ -58,6 +57,8 @@ from backend.models import (
     TeamsResponse,
     TeamSummary,
 )
+from backend.protection import protect
+from backend.scrims import our_scrims, scrim_model, scrim_router
 from ember_data import champions as champion_data
 from ember_data import config
 from ember_data.patches import compute_meta_pulse, latest_patch
@@ -68,16 +69,17 @@ from ember_data.pools import (
     compute_team_tendencies,
     find_latest_series,
 )
+from ember_data.scrims import Scrim, ScrimLedger, ledger_path
 from ember_model.backtest import mask_proba
 from ember_model.notes import build_bans_against, build_player_histories, burn_note, pattern_note
 from ember_model.patch_changes import adjust, games_seen_on_patch, multiplier
 from ember_model.propensity import BanModel, EmberPropensityModel, build_champion_index
-from ember_model.recommendations import recommend
+from ember_model.recommendations import Recommendation, recommend
+from ember_model.scrim_weight import COMFORT_GAMES, comfortable_scrims, scrim_note
 from ember_model.series_sim import BLUE, OPPONENT, OUR, RED, Lock, Team, simulate_series
 
 logger = logging.getLogger(__name__)
 
-COMFORT_GAMES = 3
 
 # ---------------------------------------------------------------------------
 # In-memory data store (loaded at startup)
@@ -150,16 +152,17 @@ def _load_synthetic_data() -> None:
 def _prepare_model() -> None:
     """Derive what every screen needs: champion keys, current lineups, fitted model."""
     rosters, games, pools = _store["rosters"], _store["games"], _store["pools"]
-    champion_index = build_champion_index(rosters, games)
-    _store["champion_index"] = champion_index
-
     # Cover picks, bans (some champions are only ever banned) and the rest of the catalog
     catalog = champion_data.load_champion_catalog()
     _store["champion_catalog"] = catalog
-    names = set(champion_index) | {d["champion"] for d in _store["drafts"]} | set(catalog["champions"])
-    _store["champion_names"] = sorted(names - {""})
-    mapping, _unmapped = champion_data.build_grid_to_ddragon_map(names - {""})
-    _store["grid_to_ddragon"] = mapping
+    names = (set(build_champion_index(rosters, games)) | {d["champion"] for d in _store["drafts"]}) - {""}
+    mapping, _unmapped = champion_data.build_grid_to_ddragon_map(names)
+    # The catalog may spell a champion differently: one name each, the one in the match data
+    unseen = {name: key for name, key in catalog["champions"].items() if key not in mapping.values()}
+    _store["grid_to_ddragon"] = mapping | unseen
+    # Everyone is in the model, so scrims and what-ifs work on champions nobody has played on stage
+    champion_index = sorted(names | set(unseen))
+    _store["champion_index"] = champion_index
 
     _store["latest_series"] = {}
     for team in _store["teams"]:
@@ -201,6 +204,7 @@ async def lifespan(app: FastAPI):
         logger.info("Loading GRID cache data...")
         _load_grid_data()
     _prepare_model()
+    _store["scrims"] = ScrimLedger(ledger_path(demo))
 
     games = _store["games"]
     teams = _store["teams"]
@@ -223,12 +227,7 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+protect(app)
 
 router = APIRouter(prefix="/api")
 
@@ -372,6 +371,7 @@ def get_team_predictions(
         list[str] | None, Query(description="Champions already played in this series, by either team"),
     ] = None,
     top_k: Annotated[int, Query(ge=1, le=20)] = 5,
+    scrims: Annotated[bool, Query(description="Count our scrim ledger in. Only for our own team")] = False,
 ):
     """Most likely next-game picks per player, never proposing a burned champion."""
     if not _find_team(team_id):
@@ -379,8 +379,10 @@ def get_team_predictions(
 
     burned = sorted(set(burned or []))
     model: EmberPropensityModel = _store["model"]
+    ledger = our_scrims(_store, team_id) if scrims else []
+    boosted = scrim_model(_store, ledger)
     index_of = {c: i for i, c in enumerate(_store["champion_index"])}
-    unknown = [c for c in burned if c not in _store["champion_names"]]
+    unknown = [c for c in burned if c not in _store["champion_index"]]
     if unknown:
         raise HTTPException(422, f"Unknown champions: {', '.join(unknown)}")
     burned_idx = {index_of[c] for c in burned if c in index_of}  # the rest were never picked
@@ -390,10 +392,14 @@ def get_team_predictions(
     players = []
     for pool in _filter_pools_for_team(team_id):
         pid = pool["player_id"]
-        base = model.predict_proba(pid)
+        base = boosted.predict_proba(pid)
         proba = mask_proba(base, burned_idx)
+        official = mask_proba(model.predict_proba(pid), burned_idx)
         top = proba.argsort()[::-1][:top_k]
-        note = burn_note(model.champion_index, base, proba, burned_idx) or pattern_note(
+        played = {c["champion"]: c["games"] for c in pool["champions"]}
+        note = burn_note(model.champion_index, base, proba, burned_idx) or scrim_note(
+            pid, ledger, played, set(burned),
+        ) or pattern_note(
             _store["histories"].get(pid, []),
             [model.champion_index[i] for i in top],
             set(burned),
@@ -406,10 +412,15 @@ def get_team_predictions(
             role=pool["role"],
             in_lineup=pid in lineup,
             total_games=pool["total_games"],
-            effective_games=round(model.effective_games(pid), 1),
+            effective_games=round(boosted.effective_games(pid), 1),
+            scrims=sum(s.player_id == pid for s in ledger),
             pool_left=max(0.0, 1.0 - float(base[list(burned_idx)].sum())),
             predictions=[
-                ChampionPrediction(champion=model.champion_index[i], probability=float(proba[i]))
+                ChampionPrediction(
+                    champion=model.champion_index[i],
+                    probability=float(proba[i]),
+                    official_probability=float(official[i]),
+                )
                 for i in top if proba[i] > 0
             ],
             last_series_picks=[RecentPick(**p) for p in latest["picks"].get(pid, [])] if latest else [],
@@ -568,23 +579,37 @@ def get_model_quality():
 # Phase 2 endpoints
 # ---------------------------------------------------------------------------
 
-def _simulation_team(team_id: str, multipliers: dict[int, float]) -> tuple[Team, list[dict]]:
-    """A team's current five, top to support, ready to simulate."""
+def _simulation_team(
+    team_id: str, multipliers: dict[int, float], scrims: list[Scrim]
+) -> tuple[Team, list[dict], np.ndarray]:
+    """A team's current five, top to support, and which comfort picks come only from scrims."""
     pools, model = _store["pools"], _store["model"]
     index_of = {c: i for i, c in enumerate(_store["champion_index"])}
     lineup = sorted(_simulation_lineup(team_id), key=lambda p: config.ROLES.index(p[1]))
     if len({role for _, role in lineup}) < 5:
         raise HTTPException(422, f"{_find_team(team_id)['name']} has no complete lineup in this data")
-    comfort = np.zeros((5, len(index_of)), dtype=bool)
-    for slot, (pid, _role) in enumerate(lineup):
-        comfort[slot, [index_of[c["champion"]] for c in pools[pid]["champions"] if c["games"] >= COMFORT_GAMES]] = True
+    games = np.zeros((5, len(index_of)), dtype=int)
+    in_scrims = np.zeros_like(games)
+    slot_of = {pid: slot for slot, (pid, _) in enumerate(lineup)}
+    for pid, slot in slot_of.items():
+        for c in pools[pid]["champions"]:
+            games[slot, index_of[c["champion"]]] = c["games"]
+    for (pid, champion), n in comfortable_scrims(scrims).items():
+        if pid in slot_of and champion in index_of:
+            in_scrims[slot_of[pid], index_of[champion]] = n
+    comfort = games + in_scrims >= COMFORT_GAMES
+
+    def chances(of: EmberPropensityModel) -> np.ndarray:
+        return adjust(np.stack([of.predict_proba(pid) for pid, _ in lineup]), multipliers)
+
     team = Team(
         players=[pid for pid, _ in lineup],
-        pick_proba=adjust(np.stack([model.predict_proba(pid) for pid, _ in lineup]), multipliers),
+        pick_proba=chances(scrim_model(_store, scrims)),
         comfort=comfort,
         ban_proba={side: _store["ban_model"].predict_ban_proba(team_id, side) for side in (BLUE, RED)},
+        known_proba=chances(model),
     )
-    return team, [pools[pid] for pid, _ in lineup]
+    return team, [pools[pid] for pid, _ in lineup], comfort & (games < COMFORT_GAMES)
 
 
 def _resolve_locks(req: SimulateRequest, teams: tuple[Team, Team], burned: set[int]) -> list[Lock]:
@@ -594,7 +619,7 @@ def _resolve_locks(req: SimulateRequest, teams: tuple[Team, Team], burned: set[i
     for k in req.locks:
         champ = index_of.get(k.champion)
         if champ is None:
-            raise HTTPException(422, f"{k.champion} has never been picked in this data")
+            raise HTTPException(422, f"Unknown champion: {k.champion}")
         if champ in burned:
             raise HTTPException(422, f"{k.champion} is already burned")
         if not req.next_game <= k.game <= req.best_of:
@@ -634,7 +659,7 @@ def simulate_series_endpoint(req: SimulateRequest):
         raise HTTPException(422, "Choose two different teams")
     if req.next_game > req.best_of:
         raise HTTPException(422, "No games left in this series")
-    unknown = [c for c in [*req.burned, *(p.champion for p in req.patch_changes)] if c not in _store["champion_names"]]
+    unknown = [c for c in [*req.burned, *(p.champion for p in req.patch_changes)] if c not in _store["champion_index"]]
     if unknown:
         raise HTTPException(422, f"Unknown champions: {', '.join(unknown)}")
 
@@ -651,8 +676,16 @@ def simulate_series_endpoint(req: SimulateRequest):
         for p in {p.champion: p for p in req.patch_changes}.values()
     ]
     multipliers = {index_of[a.champion]: a.multiplier for a in adjustments if a.champion in index_of}
-    our, our_pools = _simulation_team(req.our_team_id, multipliers)
-    opponent, their_pools = _simulation_team(req.opponent_team_id, multipliers)
+    ledger = our_scrims(_store, req.our_team_id)
+    our, our_pools, only_scrims = _simulation_team(req.our_team_id, multipliers, ledger)
+    opponent, their_pools, _ = _simulation_team(req.opponent_team_id, multipliers, [])
+    on_stage = [{c["champion"] for c in p["champions"]} for p in our_pools]
+
+    def scrim_label(i: Recommendation) -> str | None:
+        if i.type == "ban" or not only_scrims[i.player, i.champion]:
+            return None
+        return "comfort" if champions[i.champion] in on_stage[i.player] else "hidden"
+
     burned = {index_of[c] for c in req.burned if c in index_of}
     locks = _resolve_locks(req, (our, opponent), burned)
     games = list(range(req.next_game, req.best_of + 1))
@@ -676,6 +709,7 @@ def simulate_series_endpoint(req: SimulateRequest):
                 role=pool["role"],
                 team=which,
                 comfort_total=int(team.comfort[slot].sum()),
+                comfort_from_scrims=int(only_scrims[slot].sum()) if which == "our" else 0,
                 games=[
                     PoolAtGame(
                         game=g,
@@ -714,6 +748,7 @@ def simulate_series_endpoint(req: SimulateRequest):
                         player_name=names[i.type == "ban"][i.player],
                         reason=i.reason,
                         detail=i.detail,
+                        scrim=scrim_label(i),
                     )
                     for i in items if i.game == g
                 ],
@@ -731,6 +766,7 @@ def simulate_series_endpoint(req: SimulateRequest):
             ComfortAtGame(game=g, with_plan=w, without_plan=wo) for g, (w, wo) in effect.by_game.items()
         ],
         adjustments=adjustments,
+        scrims_used=sum(s.player_id in our.players for s in ledger),
     )
 
 
@@ -779,12 +815,11 @@ def get_backtest():
 def get_champions():
     """Champion name -> Data Dragon key and class tags. Clients must not derive keys from names."""
     catalog = _store["champion_catalog"]
-    modelled = set(_store["champion_index"])
     return ChampionsResponse(
         version=catalog["version"],
         champions=[
-            ChampionMapping(name=name, ddragon_key=key, tags=catalog["tags"].get(key, []), picked=name in modelled)
-            for name in _store["champion_names"]
+            ChampionMapping(name=name, ddragon_key=key, tags=catalog["tags"].get(key, []))
+            for name in _store["champion_index"]
             for key in [_store["grid_to_ddragon"].get(name)]
         ],
     )
@@ -792,3 +827,4 @@ def get_champions():
 
 # Register router
 app.include_router(router)
+app.include_router(scrim_router(_store))

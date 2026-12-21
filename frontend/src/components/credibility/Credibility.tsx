@@ -242,6 +242,7 @@ const LIMITS = [
   ['Nobody adapts in the simulation.', 'Both teams keep their habits. A coach who changes plan after game 1 is not modelled, and synergies and counters are not either.'],
   ['Ember does not predict winners.', 'Every remaining game is simulated as if it will be played.'],
   ['Small samples stay small.', 'New players and late games have few picks behind them, and lean on what others in the role play.'],
+  ['Scrims are your input.', 'What a scrim is worth is a guess. There are no real scrims to test it on, so no figure on this page includes them.'],
   ['Patch changes are your input.', 'The size of a marked buff or nerf is a modest guess, not a measurement.'],
 ]
 

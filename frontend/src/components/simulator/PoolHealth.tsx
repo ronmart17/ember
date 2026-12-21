@@ -37,6 +37,7 @@ export function PoolHealth({ plan, base, bestOf, names }: PoolHealthProps) {
             <p>
               Average of {plan.n_sims.toLocaleString('en-US')} simulated series. At least 3 are left in{' '}
               {percent(at.at_least_3)} of them. By how often they are played, that is {percent(at.pool_left)} of the pool.
+              {player.comfort_from_scrims > 0 && ` ${player.comfort_from_scrims} of the ${player.comfort_total} count thanks to scrims.`}
             </p>
             {change !== 0 && <p>Without the what-ifs it is {before!.comfort_left.toFixed(1)}.</p>}
           </>
@@ -64,7 +65,7 @@ export function PoolHealth({ plan, base, bestOf, names }: PoolHealthProps) {
         Pool health
       </h2>
       <p className="text-soft">
-        Comfort champions (3 or more official games) not burned yet when each game starts, if it is played. Bans are not
+        Comfort champions (3 or more games{plan.scrims_used > 0 && ', scrims included'}) not burned yet when each game starts, if it is played. Bans are not
         counted.{base && ' Blue figures are the change from your what-ifs.'}
       </p>
       <table className="mt-2 w-full table-fixed">

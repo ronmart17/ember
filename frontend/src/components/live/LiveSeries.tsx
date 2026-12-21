@@ -54,7 +54,7 @@ function Match({ our, opponent }: Record<TeamKey, TeamSummary>) {
   const [winner, setWinner] = useState<TeamKey | ''>('')
   /** Strokes drawn so far while the last game is being crossed off, or null */
   const [strokes, setStrokes] = useState<number | null>(null)
-  const predictions = { our: usePredictions(our.team_id, burned), opponent: usePredictions(opponent.team_id, burned) }
+  const predictions = { our: usePredictions(our.team_id, burned, true), opponent: usePredictions(opponent.team_id, burned) }
   const plan = useSeriesPlan()
 
   const { played } = config

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { biggestGain, tightestPool } from './plan'
-import type { PlayerPoolHealth } from './types'
+import { biggestGain, planCost, tightestPool } from './plan'
+import type { GamePlan, PlanItem, PlayerPoolHealth } from './types'
 
 const player = (player_name: string, comfort_total: number, ...left: number[]): PlayerPoolHealth => ({
   player_id: player_name,
@@ -8,6 +8,7 @@ const player = (player_name: string, comfort_total: number, ...left: number[]): 
   role: 'bot',
   team: 'our',
   comfort_total,
+  comfort_from_scrims: 0,
   games: left.map((comfort_left, i) => ({ game: 5 - left.length + i + 1, comfort_left, pool_left: 1, at_least_3: 1 })),
 })
 const note = (...pool_health: PlayerPoolHealth[]) => tightestPool({ pool_health }, 'our')?.note
@@ -39,5 +40,27 @@ describe('biggest gain', () => {
   it('stays quiet without a real gain or a choice of games', () => {
     expect(biggestGain({ comfort_by_game: [game(4, 0.7, 0.7), game(5, 0.6, 0.62)] })).toBeNull()
     expect(biggestGain({ comfort_by_game: [game(5, 0.9, 0.5)] })).toBeNull()
+  })
+})
+
+describe('plan cost', () => {
+  const item = (type: PlanItem['type'], champion: string): PlanItem => ({
+    type, champion, player_id: 'p', player_name: 'P', reason: '', detail: '', scrim: null,
+  })
+  const games: GamePlan[] = [
+    { game: 3, our_side: 'blue', items: [item('burn', 'Bard')] },
+    { game: 4, our_side: 'red', items: [item('save', 'Yunara'), item('burn', 'Gnar'), item('ban', 'Ahri')] },
+    { game: 5, our_side: 'blue', items: [item('save', 'Orianna'), item('save', 'Karma')] },
+  ]
+  const at = (game: number, without_plan: number, with_plan: number) =>
+    planCost({ games, comfort_by_game: [{ game, without_plan, with_plan }] }, game)
+
+  it('says what is given up and for what', () => {
+    expect(at(3, 0.711, 0.678)).toBe('Costs comfort here, 71% to 68%: Yunara, Orianna, and Karma wait for later')
+    expect(at(5, 0.62, 0.6)).toBe('Costs comfort here, 62% to 60%')
+  })
+  it('stays quiet when the plan does not cost a point', () => {
+    expect(at(3, 0.678, 0.711)).toBeNull()
+    expect(at(3, 0.681, 0.678)).toBeNull()
   })
 })

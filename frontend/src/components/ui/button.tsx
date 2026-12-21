@@ -18,6 +18,11 @@ const button = cva(
   },
 )
 
+/** A link that looks like a button, for downloads */
+export function LinkButton({ className, variant, size, ...props }: ComponentProps<'a'> & VariantProps<typeof button>) {
+  return <a className={cn(button({ variant, size }), className)} {...props} />
+}
+
 export function Button({ className, variant, size, ...props }: ComponentProps<'button'> & VariantProps<typeof button>) {
   return <button type="button" className={cn(button({ variant, size }), className)} {...props} />
 }

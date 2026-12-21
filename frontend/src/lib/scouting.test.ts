@@ -7,8 +7,8 @@ describe('championIconUrl', () => {
   const catalog = {
     version: '16.24.1',
     champions: [
-      { name: 'Wukong', ddragon_key: 'MonkeyKing', tags: [], picked: true },
-      { name: 'New Champ', ddragon_key: null, tags: [], picked: true },
+      { name: 'Wukong', ddragon_key: 'MonkeyKing', tags: [] },
+      { name: 'New Champ', ddragon_key: null, tags: [] },
     ],
   }
 

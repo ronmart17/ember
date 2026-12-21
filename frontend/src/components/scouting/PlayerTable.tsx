@@ -79,7 +79,7 @@ function PlayerRows({ player, prediction, latestSeries, burned }: PlayerRowsProp
   const sample = prediction && (
     <p className="text-soft">
       Model sample: {plural(prediction.total_games, 'official game')}, worth {prediction.effective_games} after recency
-      weighting.
+      weighting{prediction.scrims > 0 && ` and with ${plural(prediction.scrims, 'scrim')} counted in`}.
     </p>
   )
 
@@ -123,6 +123,7 @@ function PlayerRows({ player, prediction, latestSeries, burned }: PlayerRowsProp
               {percent(pick.probability, 1)} chance that {name} picks {pick.champion}
             </p>
             {sample}
+            {prediction!.scrims > 0 && <p>Without your scrims it is {percent(pick.official_probability, 1)}.</p>}
             {history(pick.champion, statOf.get(pick.champion))}
           </>
         )

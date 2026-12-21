@@ -160,6 +160,20 @@
 - **What the human asked:** a margin note for the player whose comfort pool runs out first in each team, where the plan helps most, game sheets of equal height, and a clip of the red marker for the README.
 - **What the agent produced:** the notes, which also say when a second player is close behind; the game with the biggest gain and its sample size, with every game in the tooltip; `frontend/e2e/record-live.mjs`, which plays Live mode in a real browser and writes the GIF, so it can be recorded again after any design change.
 
+### 2026-12-22 — Phase 5: Scrim ledger
+- **Agent / model:** Claude Agent (Opus 5.6) via Claude Code
+- **Task given:** a private scrim ledger in Our pool that changes the predictions and the plan, weighted by comfort and unknown to the simulated opponent.
+- **What the agent produced:**
+  - Two clicks to add a scrim, with edit, remove and undo; CSV import with a preview that explains each bad row, a template, and an export that can be imported again without repeats
+  - Official pool against scrim pool per champion, with the chance to pick before and after, and "Never shown on stage" picks in the war plan
+  - A local SQLite ledger, separate for demo data, and an API that now refuses requests from other websites
+- **What the human corrected or decided:** comfort scales the weight; scrims stay hidden from the opponent; the plan must say in the margin when it costs something in a game, not only in a tooltip; the ledger can be exported.
+- **What the agent found on the way:**
+  - Until this phase the API accepted requests from any website, so any page open in the browser could have read the scrims
+  - Champions nobody had played on stage were missing from the simulator, and those are the ones a scrim pick is likely to be
+  - Scrims rated 1 or 2 do not make a comfort champion: the rating says the player is not there yet
+- **Honesty:** the weight is a guess, labelled as such in the app. The backtest does not include scrims. Screenshots use invented scrims on fictional teams.
+
 ## Lessons learned
 - Compare models under identical conditions, including in the marketing line: a masked model against an unmasked baseline looks 7 points better than it is.
 - An interrupted agent session is recoverable if the plan and the human's corrections are written down. Keep them in the repo, not only in the chat.

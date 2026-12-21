@@ -3,10 +3,10 @@ import { ErrorState } from '@/components/common/ErrorState'
 import { Button } from '@/components/ui/button'
 import { SketchLines } from '@/components/ui/skeleton'
 import { Tip } from '@/components/ui/tooltip'
-import { percent } from '@/lib/format'
+import { percent, plural } from '@/lib/format'
 import { useTeams } from '@/lib/queries'
 import { isOver, sideOf } from '@/lib/series'
-import { biggestGain } from '@/lib/plan'
+import { biggestGain, planCost } from '@/lib/plan'
 import { useSeries, useSeriesPlan } from '@/lib/series-context'
 import type { SimulateResponse } from '@/lib/types'
 import { useState } from 'react'
@@ -66,6 +66,12 @@ export function SeriesSimulator() {
                 : `${data.n_sims.toLocaleString('en-US')} series simulated in ${data.elapsed_s.toFixed(1)} s`}
             </span>
           </p>
+          {data && data.scrims_used > 0 && (
+            <p className="mt-1 text-soft">
+              Counts {plural(data.scrims_used, 'scrim')} from your ledger, not validated. {names.opponent} does not know them,
+              so it bans on official games only.
+            </p>
+          )}
         </div>
         <Button aria-expanded={open} aria-controls="what-if" onClick={() => setOpen(!open)} disabled={!data}>
           {open ? 'Close what if' : 'What if'}
@@ -92,6 +98,8 @@ export function SeriesSimulator() {
                 names={names}
                 played={config.played[g - 1]}
                 plan={data?.games.find((p) => p.game === g)}
+                cost={data ? planCost(data, g) : null}
+                nSims={data?.n_sims}
                 locks={locks.filter((l) => l.game === g)}
                 playerName={playerName}
                 onUnlock={(lock) => setLocks(locks.filter((l) => l !== lock))}
@@ -133,7 +141,7 @@ function PlanLegend({ plan }: { plan: SimulateResponse | undefined }) {
           content={
             <>
               <p>
-                Share of our picks that are comfort champions (3 or more official games), in {n} simulated series. Not
+                Share of our picks that are comfort champions (3 or more games), in {n} simulated series. Not
                 checked against real ones.
               </p>
               {plan.comfort_by_game.map((g) => (

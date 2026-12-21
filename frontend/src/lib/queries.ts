@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMemo } from 'react'
 import { api, type DateWindow } from './api'
 import type { ChampionsResponse, SimulateRequest } from './types'
@@ -20,13 +20,27 @@ export const useTendencies = (teamId: string, window: DateWindow) =>
 export const useHeadToHead = (a: string, b: string, window: DateWindow) =>
   useQuery({ queryKey: ['head-to-head', a, b, window], queryFn: () => api.getHeadToHead(a, b, window) })
 
-export const usePredictions = (teamId: string, burned: string[]) =>
+/** `scrims`: count our ledger in. Only for our own team. */
+export const usePredictions = (teamId: string, burned: string[], scrims = false) =>
   useQuery({
-    queryKey: ['predictions', teamId, burned],
-    queryFn: () => api.getPredictions(teamId, burned),
+    queryKey: ['predictions', teamId, burned, scrims],
+    queryFn: () => api.getPredictions(teamId, burned, scrims),
     // Keep the board on screen while it re-ranks after a burn, but never another team's
     placeholderData: (previous) => (previous?.team_id === teamId ? previous : undefined),
   })
+
+export const useScrims = (teamId: string) =>
+  useQuery({ queryKey: ['scrims', teamId], queryFn: () => api.getScrims(teamId) })
+
+/** Any change to the ledger. Everything that counts scrims is asked for again. */
+export function useScrimChange<T>(change: (input: T) => Promise<unknown>) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: change,
+    onSettled: () =>
+      Promise.all(['scrims', 'predictions', 'simulate'].map((key) => client.invalidateQueries({ queryKey: [key] }))),
+  })
+}
 
 /** Null while a series is not ready to simulate, or has no games left. */
 export const useSimulation = (request: SimulateRequest | null) =>
@@ -54,7 +68,6 @@ export function useChampions() {
     () => ({
       isPending,
       names: data?.champions.map((c) => c.name) ?? [],
-      neverPicked: data?.champions.filter((c) => !c.picked).map((c) => c.name) ?? [],
       iconUrl: (name: string) => (data ? championIconUrl(data, name) : null),
     }),
     [data, isPending],

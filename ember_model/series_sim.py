@@ -35,6 +35,8 @@ class Team:
     pick_proba: np.ndarray  # (5, champions)
     comfort: np.ndarray  # (5, champions), bool
     ban_proba: dict[str, np.ndarray]  # by side, before weighing in the opponent
+    # What the other team expects from their official games, if it differs from pick_proba
+    known_proba: np.ndarray | None = None
 
 
 @dataclass(frozen=True)
@@ -110,10 +112,11 @@ def simulate_series(
     rng = np.random.default_rng(seed)
     everyone = np.arange(n_sims)
     proba = [t.pick_proba.astype(np.float32) for t in teams]
-    # A team bans what it usually bans, weighted by what the other five usually pick
+    # A team bans what it usually bans, weighted by what it knows the other five to pick
+    known = [t.pick_proba if t.known_proba is None else t.known_proba for t in teams]
     target_bans = [
         {
-            side: (p * teams[1 - t].pick_proba.sum(axis=0)).astype(np.float32)
+            side: (p * known[1 - t].sum(axis=0)).astype(np.float32)
             for side, p in teams[t].ban_proba.items()
         }
         for t in (OUR, OPPONENT)

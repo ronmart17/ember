@@ -46,6 +46,15 @@ The coach can mark a champion as buffed or nerfed. Its chances are multiplied by
 divided by the same for a nerf, then rescaled. After `n` games on the patch with the champion picked or banned,
 `10 / (n + 10)` of the adjustment is left. These sizes are judgement, not measurement.
 
+## Scrims
+
+Scrims are the coach's own input, kept in a SQLite file on their computer. The API answers only pages served from that same computer.
+
+- **Weight.** A scrim counts as half an official game, times comfort / 3: comfort 1 is worth 0.17 games, 3 is worth 0.5 and 5 is worth 0.83. The coach can change the half to nothing, a quarter or one. It halves every 30 days, counted back from the newest scrim or official game, whichever is later. Official games keep the weight they were tuned with.
+- **Comfort champions.** Scrims rated 3 or more count toward the three games. Those rated 1 or 2 do not.
+- **What the opponent knows.** Scrims change what we pick, never what the simulated opponent expects: its bans use our official games only. They are never counted when a team is being scouted, only when it is ours.
+- **Not validated.** We have no real scrims to test this on, so the weight is a judgement and no accuracy figure includes scrims.
+
 ## Accuracy
 
 Walk-forward: every pick since Jul 1, 2025 is predicted from earlier games only, refitting every 14 days
@@ -77,4 +86,5 @@ with the slower 14-day refit, which is the more cautious figure.
 - The during-the-draft figure assumes we know which player is picking.
 - Champion roles come from a fixed map.
 - Synergies, counters and teams changing plan mid-series are not modelled.
-- No LPL, MSI, Worlds, scrims or solo queue.
+- No LPL, MSI, Worlds or solo queue. Scrims are only what the coach enters, and their weight is not validated.
+- The simulated opponent never suspects a hidden pick. A real one may have heard about it.

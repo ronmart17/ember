@@ -18,6 +18,9 @@ export function usToIso(text: string): string | null {
   return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(iso) ? iso : null
 }
 
+/** The computer's own calendar day, as YYYY-MM-DD */
+export const today = () => new Date().toLocaleDateString('sv-SE')
+
 export const daysBetween = (from: string, to: string) =>
   Math.round((new Date(to).getTime() - new Date(from).getTime()) / 86_400_000)
 

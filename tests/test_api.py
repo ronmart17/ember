@@ -14,7 +14,7 @@ CATALOG = {
 
 
 @pytest.fixture(scope="module")
-def client():
+def client(tmp_path_factory):
     """Create a test client with synthetic data and an offline Data Dragon catalog."""
     from backend.app import app
     from ember_data import champions
@@ -22,7 +22,8 @@ def client():
     with pytest.MonkeyPatch.context() as mp:
         mp.setenv("EMBER_DEMO", "1")
         mp.setattr(champions, "load_champion_catalog", lambda *, force=False: CATALOG)
-        with TestClient(app) as c:
+        mp.setenv("EMBER_SCRIM_DB", str(tmp_path_factory.mktemp("scrims") / "scrims.sqlite"))
+        with TestClient(app, base_url="http://localhost") as c:
             yield c
 
 

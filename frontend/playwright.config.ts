@@ -1,4 +1,6 @@
 import { defineConfig } from '@playwright/test'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 
 // Tests the production build with synthetic data on its own ports, so a running dev server is left alone.
 const API_PORT = '8123'
@@ -16,7 +18,8 @@ export default defineConfig({
     {
       command: `${python} -m uvicorn backend.app:app --port ${API_PORT}`,
       cwd: '..',
-      env: { EMBER_DEMO: '1' },
+      // A throwaway ledger, so tests never touch the coach's scrims
+      env: { EMBER_DEMO: '1', EMBER_SCRIM_DB: join(tmpdir(), `ember-e2e-${process.pid}.sqlite`) },
       url: `http://127.0.0.1:${API_PORT}/api/meta/info`,
     },
     {

@@ -1,7 +1,6 @@
 import { ChampionPicker } from '@/components/common/ChampionPicker'
 import { Segmented } from '@/components/common/Segmented'
 import { Button } from '@/components/ui/button'
-import { useChampions } from '@/lib/queries'
 import { liveLocks, nextGame, SIDE_LABEL, sideOf } from '@/lib/series'
 import { useSeries } from '@/lib/series-context'
 import type { LockedAction, MapSide, PlayerPoolHealth, TeamKey } from '@/lib/types'
@@ -52,7 +51,6 @@ export function WhatIf({ names, players }: WhatIfProps) {
 
 function LockForm({ games, names, players }: WhatIfProps & { games: number[] }) {
   const { config, burned, setLocks } = useSeries()
-  const { neverPicked } = useChampions()
   const [chosenGame, setGame] = useState(games[0])
   const [team, setTeam] = useState<TeamKey>('our')
   const [action, setAction] = useState<'pick' | 'ban'>('pick')
@@ -115,7 +113,7 @@ function LockForm({ games, names, players }: WhatIfProps & { games: number[] }) 
             </select>
           )}
           <ChampionPicker
-            exclude={[...burned, ...neverPicked, ...impossible]}
+            exclude={[...burned, ...impossible]}
             onSelect={(champion) =>
               setLocks([...locks, { game, team, action, champion, ...(action === 'pick' && { player_id: playerId }) }])
             }

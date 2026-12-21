@@ -3,7 +3,7 @@ import { ChampionIcon } from '@/components/common/ChampionIcon'
 import { ChampionPicker } from '@/components/common/ChampionPicker'
 import { SketchLines } from '@/components/ui/skeleton'
 import { Tip } from '@/components/ui/tooltip'
-import { percent } from '@/lib/format'
+import { percent, plural } from '@/lib/format'
 import type { PlayerPrediction, TeamKey } from '@/lib/types'
 import { cn } from '@/lib/utils'
 import { X } from 'lucide-react'
@@ -97,7 +97,7 @@ export function DraftTable({ team, name, players, draft, unavailable, onPick, ch
             </td>
             <td className="w-12 text-right font-medium">
               <Tip
-                content={`${percent(p.pool_left, 1)} of what ${p.player_name} usually picks is not burned yet, from ${p.total_games} official games with recent ones counting more`}
+                content={`${percent(p.pool_left, 1)} of what ${p.player_name} usually picks is not burned yet, from ${p.total_games} official games${p.scrims ? ` and ${plural(p.scrims, 'scrim')}` : ''}, with recent ones counting more`}
               >
                 <span tabIndex={0}>{percent(p.pool_left)}</span>
               </Tip>

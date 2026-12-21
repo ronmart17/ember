@@ -4,7 +4,7 @@ import { Segmented } from '@/components/common/Segmented'
 import { Button } from '@/components/ui/button'
 import { Tip } from '@/components/ui/tooltip'
 import { plural } from '@/lib/format'
-import { useChampions, useDataInfo } from '@/lib/queries'
+import { useDataInfo } from '@/lib/queries'
 import { useSeries, useSeriesPlan } from '@/lib/series-context'
 import type { PatchChange } from '@/lib/types'
 import { X } from 'lucide-react'
@@ -13,7 +13,6 @@ import { X } from 'lucide-react'
 export function PatchChanges() {
   const { config, setPatchChanges } = useSeries()
   const { data: info } = useDataInfo()
-  const { neverPicked } = useChampions()
   if (!info) return null
 
   const patch = info.latest_patch
@@ -29,7 +28,7 @@ export function PatchChanges() {
           <p className="text-[13px] text-soft">Coach input, not validated</p>
         </div>
         <ChampionPicker
-          exclude={[...changes.map((c) => c.champion), ...neverPicked]}
+          exclude={changes.map((c) => c.champion)}
           onSelect={(champion) => setPatchChanges(patch, [...changes, { champion, direction: 'buff', strength: 'light' }])}
         >
           <Button size="sm">Add change</Button>

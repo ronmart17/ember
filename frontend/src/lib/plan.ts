@@ -33,3 +33,19 @@ export function biggestGain({ comfort_by_game: games }: Pick<SimulateResponse, '
   const best = games.reduce((a, b) => (gain(b) > gain(a) ? b : a))
   return gain(best) >= 0.01 ? best : null
 }
+
+const points = (share: number) => Math.round(share * 100)
+const list = new Intl.ListFormat('en-US')
+
+/** What the plan gives up in one game, and what for. Null when it costs nothing there. */
+export function planCost(
+  { comfort_by_game, games }: Pick<SimulateResponse, 'comfort_by_game' | 'games'>,
+  game: number,
+): string | null {
+  const at = comfort_by_game.find((g) => g.game === game)
+  if (!at || points(at.with_plan) >= points(at.without_plan)) return null
+  const cost = `Costs comfort here, ${points(at.without_plan)}% to ${points(at.with_plan)}%`
+  const saved = games.filter((g) => g.game > game).flatMap((g) => g.items.filter((i) => i.type === 'save'))
+  if (saved.length === 0) return cost
+  return `${cost}: ${list.format(saved.map((i) => i.champion))} ${saved.length === 1 ? 'waits' : 'wait'} for later`
+}

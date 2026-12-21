@@ -36,7 +36,11 @@ export function PlanItems({ items, className }: { items: PlanItem[]; className?:
               </span>
             </div>
           </Tip>
-          <p className="note mt-1.5">{item.reason}</p>
+          <p className="note mt-1.5">
+            {item.scrim === 'hidden' && 'Never shown on stage. '}
+            {item.scrim === 'comfort' && 'Ready thanks to scrims. '}
+            {item.reason}
+          </p>
         </li>
       ))}
     </ul>

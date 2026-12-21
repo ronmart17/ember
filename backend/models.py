@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import date
 from typing import Literal
 
 from pydantic import BaseModel, Field
@@ -65,6 +66,7 @@ class PoolsResponse(BaseModel):
 class ChampionPrediction(BaseModel):
     champion: str
     probability: float
+    official_probability: float  # without our scrims
 
 
 class RecentPick(BaseModel):
@@ -81,6 +83,7 @@ class PlayerPrediction(BaseModel):
     effective_games: float  # recency-weighted sample behind the prediction
     predictions: list[ChampionPrediction]
     last_series_picks: list[RecentPick]
+    scrims: int = 0  # scrims counted in
     pool_left: float  # share of their usual picks not burned in this series
     note: str | None = None  # margin note, only when something stands out
     note_detail: str | None = None  # the counts behind it
@@ -171,7 +174,6 @@ class FearlessEffect(BaseModel):
 class ChampionMapping(BaseModel):
     name: str
     ddragon_key: str | None  # None: no icon known, show initials
-    picked: bool = True  # False: only ever banned, so the model cannot place it
     tags: list[str] = []
 
 
@@ -293,6 +295,8 @@ class PlanItem(BaseModel):
     player_name: str
     reason: str
     detail: str
+    # hidden: ours and never played on stage. comfort: only scrims make it a comfort pick
+    scrim: Literal["hidden", "comfort"] | None = None
 
 
 class GamePlan(BaseModel):
@@ -314,6 +318,7 @@ class PlayerPoolHealth(BaseModel):
     role: str
     team: TeamName
     comfort_total: int
+    comfort_from_scrims: int = 0  # part of the total
     games: list[PoolAtGame]
 
 
@@ -348,6 +353,7 @@ class SimulateResponse(BaseModel):
     comfort_without_plan: float
     comfort_by_game: list[ComfortAtGame]
     adjustments: list[PatchAdjustment]
+    scrims_used: int  # ours. The simulated opponent does not know them
 
 
 # ---------------------------------------------------------------------------
@@ -417,3 +423,73 @@ class BacktestSection(BaseModel):
 class BacktestResponse(BaseModel):
     holdout: BacktestSection
     walk_forward: BacktestSection
+
+
+# ---------------------------------------------------------------------------
+# Scrim ledger
+# ---------------------------------------------------------------------------
+
+class ScrimInput(BaseModel):
+    player_id: str
+    champion: str
+    played_on: date
+    won: bool
+    comfort: int = Field(default=3, ge=1, le=5)
+
+
+class ScrimEntry(BaseModel):
+    id: int
+    player_id: str
+    player_name: str
+    champion: str
+    played_on: str
+    won: bool
+    comfort: int
+
+
+class ScrimPoolRow(BaseModel):
+    """One champion of one player, on stage and in scrims."""
+
+    player_id: str
+    player_name: str
+    champion: str
+    official_games: int
+    official_wins: int
+    scrim_games: int
+    scrim_wins: int
+    mean_comfort: float
+    official_probability: float
+    probability: float  # with the scrims
+    comfort_from_scrims: bool  # a comfort pick only because of them
+
+
+class ScrimsResponse(BaseModel):
+    weight: float  # official games per scrim at comfort 3
+    entries: list[ScrimEntry]  # newest first
+    pool: list[ScrimPoolRow]
+
+
+class ScrimIds(BaseModel):
+    ids: list[int]
+
+
+class ScrimWeight(BaseModel):
+    weight: float = Field(ge=0, le=1)
+
+
+class ScrimCsv(BaseModel):
+    csv: str = Field(max_length=1_000_000)
+    include_duplicates: bool = False
+
+
+class ScrimCsvRow(BaseModel):
+    line: int
+    text: str
+    entry: ScrimInput | None
+    player_name: str | None
+    error: str | None
+    duplicate: bool
+
+
+class ScrimPreview(BaseModel):
+    rows: list[ScrimCsvRow]

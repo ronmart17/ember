@@ -99,6 +99,7 @@ test('simulator plans every game and answers what-ifs', async ({ page }) => {
 async function enterGame(page: Page, game: number, winner: string) {
   await expect(page.getByRole('heading', { name: `Game ${game}`, level: 1 })).toBeVisible()
   const teams = page.getByRole('table').filter({ hasText: 'Pool left' })
+  await expect(teams).toHaveCount(2) // they load separately
   for (const [team, lane] of [0, 1].flatMap((t) => [0, 1, 2, 3, 4].map((l) => [t, l]))) {
     await teams.nth(team).locator('tbody tr').nth(lane).getByRole('button').first().click()
   }
@@ -183,4 +184,60 @@ test('prints the sheet without controls', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Dire Wolves', level: 1 })).toBeVisible()
   await expect(page.getByRole('navigation')).toBeHidden()
   await expect(page.getByText('Print scouting sheet')).toBeHidden()
+})
+
+test('scrim ledger changes our predictions, and travels as CSV', async ({ page }, info) => {
+  // Both screen sizes run at once against one ledger, so each has its own team
+  const team = info.project.name === '1440x900' ? 'SYN-T03' : 'SYN-T04'
+  await page.goto(`/pool/${team}`)
+  const ledger = page.getByRole('region', { name: 'Scrim ledger' })
+  await expect(ledger.getByText('No scrims yet')).toBeVisible()
+  const row = ledger.getByRole('table', { name: 'Add a scrim' }).locator('tbody tr').first()
+  const top = page.getByRole('region', { name: 'Players' }).locator('tbody').first().locator('.highlight')
+
+  // Two clicks for a champion on the list
+  await row.getByRole('button').nth(1).click()
+  await row.getByRole('button', { name: 'Won' }).click()
+  await expect(ledger.getByText(/^Saved: /)).toBeVisible()
+  const entries = ledger.getByRole('table', { name: 'Scrim entries' }).locator('tbody tr')
+  await expect(entries).toHaveCount(1)
+  await ledger.getByRole('button', { name: 'Undo' }).click()
+  await expect(ledger.getByText('No scrims yet')).toBeVisible()
+
+  // A file with good rows, a bad one, and then the same file again
+  const player = (await row.locator('td').first().locator('span').first().innerText()).trim()
+  const day = new Date(Date.now() - 86_400_000 * 2).toISOString().slice(0, 10)
+  const good = Array.from({ length: 12 }, () => `${day},${player},Teemo,W,5`).join('\n')
+  const file = {
+    name: 'block.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from(`date,player,champion,result,comfort\n${good}\n${day},Nobody,Teemo,W,5\n`),
+  }
+  await ledger.getByLabel('CSV file with scrims').setInputFiles(file)
+  await expect(ledger.getByText(/no player called “Nobody”/i)).toBeVisible()
+  await ledger.getByRole('button', { name: 'Import 12 scrims' }).click()
+  await expect(ledger.getByText('Imported 12 scrims.')).toBeVisible()
+  await expect(top).toHaveText('Teemo')
+  await expect(ledger.getByText('Never shown on stage, ready in scrims')).toBeVisible()
+  await expectClean(page)
+
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    ledger.getByRole('link', { name: 'Export CSV' }).click(),
+  ])
+  await ledger.getByLabel('CSV file with scrims').setInputFiles(await download.path())
+  await expect(ledger.getByText(/12 already in the ledger/)).toBeVisible()
+  await expect(ledger.getByRole('button', { name: /^Import \d/ })).toHaveCount(0)
+  await ledger.getByRole('button', { name: 'Close' }).click()
+
+  // The plan can use it, and says the opponent does not know
+  await page.addInitScript((id) => localStorage.setItem('ember.series', JSON.stringify({ teamIds: { our: id, opponent: 'SYN-T01' }, bestOf: 5 })), team)
+  await page.goto('/simulator')
+  await expect(page.getByText(/Counts 12 scrims from your ledger/)).toBeVisible()
+  await expect(page.getByText(/Never shown on stage\./)).toBeVisible()
+  await expectClean(page)
+
+  await page.goto(`/scout/${team}`)
+  await expect(page.getByRole('region', { name: 'Players' })).toBeVisible()
+  await expect(page.getByText('Teemo')).toHaveCount(0)
 })

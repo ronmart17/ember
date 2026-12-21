@@ -1,6 +1,7 @@
 import { EmptyState } from '@/components/common/EmptyState'
 import { ErrorState } from '@/components/common/ErrorState'
 import { TeamStamp } from '@/components/common/TeamStamp'
+import { ScrimLedger } from '@/components/pool/ScrimLedger'
 import { Button } from '@/components/ui/button'
 import { SketchLines } from '@/components/ui/skeleton'
 import { daysBetween, formatDate, percent, plural } from '@/lib/format'
@@ -58,7 +59,7 @@ function Report({ side, heading, team }: TeamReportProps & { team: TeamSummary }
   const { dateFrom, dateTo } = config
   const window = { dateFrom, dateTo }
   const pools = usePools(team.team_id, window)
-  const predictions = usePredictions(team.team_id, burned)
+  const predictions = usePredictions(team.team_id, burned, side === 'our')
   const { data: info } = useDataInfo()
 
   const latest = predictions.data?.latest_series
@@ -99,10 +100,20 @@ function Report({ side, heading, team }: TeamReportProps & { team: TeamSummary }
           )}
         </div>
         <div className="flex flex-col items-end gap-2 print:basis-full print:items-start">
-          <Button onClick={() => globalThis.print()} disabled={!players.length}>
-            <Printer className="size-4" aria-hidden />
-            Print scouting sheet
-          </Button>
+          <div className="flex gap-2">
+            {side === 'our' && (
+              <Button
+                disabled={!players.length}
+                onClick={() => document.getElementById('scrim-ledger')?.scrollIntoView()}
+              >
+                Add scrims
+              </Button>
+            )}
+            <Button onClick={() => globalThis.print()} disabled={!players.length}>
+              <Printer className="size-4" aria-hidden />
+              Print scouting sheet
+            </Button>
+          </div>
           <ModelQualityBadge />
         </div>
       </header>
@@ -137,6 +148,7 @@ function Report({ side, heading, team }: TeamReportProps & { team: TeamSummary }
             <Legend halfLife={predictions.data?.half_life_days} windowed={Boolean(dateFrom || dateTo)} />
           </section>
           <div className="space-y-10 pt-5">
+            {side === 'our' && <ScrimLedger key={team.team_id} team={team} players={players} />}
             <TeamTendencies teamId={team.team_id} window={window} side={side} />
             <OtherPlayers players={others} />
           </div>

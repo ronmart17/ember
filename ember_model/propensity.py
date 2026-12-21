@@ -10,6 +10,7 @@ All models produce a full probability distribution over champions for each playe
 
 from __future__ import annotations
 
+import copy
 import math
 
 import numpy as np
@@ -208,6 +209,16 @@ class EmberPropensityModel:
             proba = np.ones(n, dtype=np.float64) / n
 
         return proba
+
+    def with_pseudo_games(self, extra: dict[str, np.ndarray]) -> EmberPropensityModel:
+        """A copy with more weighted games for some players. Role priors stay as they are."""
+        out = copy.copy(self)
+        out._player_weighted_counts = dict(self._player_weighted_counts)
+        out._player_total_weight = dict(self._player_total_weight)
+        for pid, counts in extra.items():
+            out._player_weighted_counts[pid] = self._player_weighted_counts.get(pid, 0.0) + counts
+            out._player_total_weight[pid] = self._player_total_weight.get(pid, 0.0) + float(counts.sum())
+        return out
 
     def effective_games(self, player_id: str) -> float:
         """Recency-weighted number of games behind a player's prediction."""
