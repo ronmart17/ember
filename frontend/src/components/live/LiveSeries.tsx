@@ -22,9 +22,9 @@ import { BurnedBoard } from './BurnedBoard'
 import { DraftTable } from './DraftTable'
 
 const ROLES = ['top', 'jungle', 'mid', 'bot', 'support']
-const FIRST_STROKE_MS = 350
-const STROKE_MS = 260
-const REST_MS = 900
+const FIRST_STROKE_MS = 200
+const STROKE_MS = 120
+const REST_MS = 700
 
 const lineup = (players: PlayerPrediction[] = []) =>
   players.filter((p) => p.in_lineup).sort((a, b) => ROLES.indexOf(a.role) - ROLES.indexOf(b.role))
