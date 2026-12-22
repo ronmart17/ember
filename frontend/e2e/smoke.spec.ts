@@ -157,6 +157,19 @@ test('one click fills an example series and plans it', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Try an example series' })).toHaveCount(0)
 })
 
+test('the example series crosses off game 1 in two clicks', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Try an example series' }).click()
+  await expect(page.getByText(/play as usual|plays as usual/).first()).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Pool health' }).getByText(/^≈\d/).first()).toBeVisible()
+  await page.getByRole('link', { name: 'Live' }).click()
+  await page.getByRole('button', { name: 'Fill game 1 with an example' }).click()
+  await page.getByRole('button', { name: 'Cross off game 1' }).click()
+  await expect(page.getByRole('region', { name: 'Burned this series' }).locator('s')).toHaveCount(10)
+  await expect(page.getByRole('button', { name: /with an example/ })).toHaveCount(0)
+  await expectClean(page)
+})
+
 test('credibility is reachable from the badge', async ({ page }) => {
   await page.goto('/scout/SYN-T02')
   await page.getByRole('link', { name: 'Model accuracy' }).click()

@@ -166,10 +166,10 @@ function Legend({ halfLife, windowed }: { halfLife: number | undefined; windowed
         <LastSeriesMark /> Played last series
       </span>
       <span className="flex items-center gap-1.5">
-        <span aria-hidden className="hatch h-2.5 w-6" /> Estimate, relative to the player's top pick
+        <span aria-hidden className="h-1 w-6 bg-graphite" /> Estimate, relative to the player's top pick
       </span>
       <span className="flex items-center gap-1.5">
-        <span aria-hidden className="hatch-low h-2.5 w-6" /> Low sample, under {LOW_SAMPLE} games
+        <span aria-hidden className="hatch-low h-2 w-6" /> Low sample, under {LOW_SAMPLE} games
       </span>
       {halfLife && (
         <span>

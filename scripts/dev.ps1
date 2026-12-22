@@ -44,6 +44,26 @@ function Test-PortFree([int]$Candidate) {
     return -not ($listeners | Where-Object { $_.Port -eq $Candidate })
 }
 
+# The command and arguments that start a Python 3.13 or later, or nothing
+function Find-Python {
+    # Both a missing version and the check itself end in a non-zero exit, not in a script error
+    $ErrorActionPreference = "Continue"
+    $candidates = @()
+    if (Get-Command py -CommandType Application -ErrorAction SilentlyContinue) {
+        $candidates += , @("py", "-3.13")
+    }
+    # WindowsApps holds the Microsoft Store alias, which opens the Store instead of running Python
+    foreach ($found in @(Get-Command python -CommandType Application -All -ErrorAction SilentlyContinue)) {
+        if ($found.Source -notlike "*\WindowsApps\*") { $candidates += , @($found.Source) }
+    }
+    foreach ($candidate in $candidates) {
+        $exe = $candidate[0]
+        $prefix = @($candidate | Select-Object -Skip 1)
+        & $exe @prefix -c "import sys; sys.exit(sys.version_info < (3, 13))" 2>$null
+        if ($LASTEXITCODE -eq 0) { return , $candidate }
+    }
+}
+
 Push-Location $ProjectRoot
 try {
     # --- 1. Dependencies ---
@@ -51,16 +71,14 @@ try {
         throw "Node.js 22 or later is required. Install it from https://nodejs.org and run this again."
     }
     if (-not (Test-Path $PythonExe)) {
-        $PythonOk = $false
-        if (Get-Command python -ErrorAction SilentlyContinue) {
-            python -c "import sys; sys.exit(sys.version_info < (3, 13))"
-            $PythonOk = $LASTEXITCODE -eq 0
+        $Python = Find-Python
+        if (-not $Python) {
+            throw "Python 3.13 or later was not found (tried 'py -3.13', then 'python' on PATH, skipping the Microsoft Store alias). Install it from https://www.python.org, tick 'Add to PATH' and run this again."
         }
-        if (-not $PythonOk) {
-            throw "Python 3.13 or later is required. Install it from https://www.python.org, tick 'Add to PATH' and run this again."
-        }
+        $exe = $Python[0]
+        $prefix = @($Python | Select-Object -Skip 1)
         Write-Host "[ember] Creating virtual environment..." -ForegroundColor Cyan
-        python -m venv (Join-Path $ProjectRoot ".venv")
+        & $exe @prefix -m venv (Join-Path $ProjectRoot ".venv")
         Assert-LastExit "Creating the virtual environment"
     }
     Write-Host "[ember] Installing Python dependencies (about a minute the first time)..." -ForegroundColor Cyan

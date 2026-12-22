@@ -33,7 +33,7 @@ export function FearlessTable() {
               <tr key={game} className="h-7 border-b border-rule">
                 <td>Game {game}</td>
                 <td>
-                  <Bar value={mean_share} kind="count" low={sample_size < LOW_SAMPLE} />
+                  <Bar value={mean_share} low={sample_size < LOW_SAMPLE} />
                 </td>
                 <td className="w-14 text-right font-semibold">
                   <Tip content={`Average over ${plural(sample_size, 'complete draft')} in game ${game}`}>

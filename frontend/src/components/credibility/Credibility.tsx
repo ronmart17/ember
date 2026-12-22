@@ -181,7 +181,7 @@ function Results({ data }: { data: BacktestResponse }) {
                   <tr key={value} className="h-7 border-t border-rule">
                     <td className={value === 'ember' ? 'font-semibold' : undefined}>{label}</td>
                     <td>
-                      <Bar value={overall.top5} kind="count" side={value === 'ember' ? 'our' : 'opponent'} />
+                      <Bar value={overall.top5} side={value === 'ember' ? 'our' : 'opponent'} />
                     </td>
                     <td className="text-right font-semibold">{percent(overall.top5, 1)}</td>
                     <td className="text-right text-soft">
@@ -232,11 +232,11 @@ function Results({ data }: { data: BacktestResponse }) {
                 <tr key={game} className="h-7 border-b border-rule">
                   <td>Game {game}</td>
                   <td>
-                    <Bar value={m.top5} kind="count" side="our" />
+                    <Bar value={m.top5} side="our" />
                   </td>
                   <td className="text-right font-semibold">{percent(m.top5, 1)}</td>
                   <td className="pl-6">
-                    <Bar value={baselineByGame[game].top5} kind="count" />
+                    <Bar value={baselineByGame[game].top5} />
                   </td>
                   <td className="text-right">{percent(baselineByGame[game].top5, 1)}</td>
                   <td className="text-right text-soft">

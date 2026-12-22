@@ -170,7 +170,7 @@ function PlayerRows({ player, prediction, latestSeries, burned }: PlayerRowsProp
                   </Tip>
                 </td>
                 <td className="pl-2">
-                  <Bar value={pick.probability / picks[0].probability} kind="estimate" low={low} />
+                  <Bar value={pick.probability / picks[0].probability} low={low} />
                 </td>
                 <td className="text-right font-medium">
                   <Tip content={pickTip}>

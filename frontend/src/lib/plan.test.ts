@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { biggestGain, planCost, tightestPool } from './plan'
+import { asUsual, biggestGain, planCost, tightestPool } from './plan'
 import type { GamePlan, PlanItem, PlayerPoolHealth } from './types'
 
 const player = (player_name: string, comfort_total: number, ...left: number[]): PlayerPoolHealth => ({
@@ -62,5 +62,20 @@ describe('plan cost', () => {
   it('stays quiet when the plan does not cost a point', () => {
     expect(at(3, 0.678, 0.711)).toBeNull()
     expect(at(3, 0.681, 0.678)).toBeNull()
+  })
+})
+
+describe('players the plan leaves alone', () => {
+  const players = (['top', 'jungle', 'mid'] as const).map((role) => ({ player_id: role, role, team: 'our' as const }))
+
+  it('lists their roles, not counting bans', () => {
+    const items = [{ type: 'burn' as const, player_id: 'top' }, { type: 'ban' as const, player_id: 'jungle' }]
+    expect(asUsual(items, players, [])).toBe('Our jungle and mid play as usual')
+  })
+
+  it('leaves out a what-if pick, and says nothing without a plan', () => {
+    const lock = { game: 1, team: 'our' as const, action: 'pick' as const, champion: 'Vi', player_id: 'jungle' }
+    expect(asUsual([{ type: 'save', player_id: 'top' }], players, [lock])).toBe('Our mid plays as usual')
+    expect(asUsual([], players, [])).toBeNull()
   })
 })

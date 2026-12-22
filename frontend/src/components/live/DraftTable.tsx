@@ -93,7 +93,7 @@ export function DraftTable({ team, name, players, draft, unavailable, onPick, ch
             <td className="truncate pr-2 font-medium">{p.player_name}</td>
             <td className="whitespace-nowrap">{children ? children(p) : entry(p)}</td>
             <td>
-              <Bar value={p.pool_left} kind="estimate" />
+              <Bar value={p.pool_left} />
             </td>
             <td className="w-12 text-right font-medium">
               <Tip

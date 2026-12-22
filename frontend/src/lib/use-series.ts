@@ -16,8 +16,8 @@ export interface SeriesContextValue {
   /** Resolved against the loaded dataset; null if unset or not in it */
   teams: Record<Side, TeamSummary | null>
   setTeam: (side: Side, teamId: string) => void
-  /** A new series on every game in the data, in place of the current one */
-  startSeries: (our: string, opponent: string, bestOf: 3 | 5) => void
+  /** A new example series on every game in the data, in place of the current one */
+  startExample: (our: string, opponent: string, bestOf: 3 | 5) => void
   setBestOf: (bestOf: 3 | 5) => void
   setWindow: (window: DateWindow) => void
   setExtraBurned: (champions: string[]) => void

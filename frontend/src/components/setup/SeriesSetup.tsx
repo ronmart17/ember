@@ -19,7 +19,7 @@ const EXAMPLES = [
 ]
 
 export function SeriesSetup() {
-  const { config, teams, setTeam, startSeries, setBestOf, setWindow } = useSeries()
+  const { config, teams, setTeam, startExample, setBestOf, setWindow } = useSeries()
   const navigate = useNavigate()
   const query = useTeams()
   const { data: info } = useDataInfo()
@@ -32,10 +32,12 @@ export function SeriesSetup() {
   const example = EXAMPLES.map((names) => names.map((name) => query.data?.teams.find((t) => t.name === name))).find((pair) =>
     pair.every(Boolean),
   )
+  // With nothing chosen, the example is the way in
+  const leadWithExample = Boolean(example) && !teams.our && !teams.opponent
   const tryExample = () => {
     const [our, opponent] = example ?? []
     if (!our || !opponent) return
-    startSeries(our.team_id, opponent.team_id, 5)
+    startExample(our.team_id, opponent.team_id, 5)
     navigate('/simulator')
   }
 
@@ -131,7 +133,7 @@ export function SeriesSetup() {
 
           <div className="flex flex-wrap items-center gap-3">
             <Button
-              variant="primary"
+              variant={leadWithExample ? 'outline' : 'primary'}
               size="lg"
               disabled={!ready}
               onClick={() => navigate(`/scout/${teams.opponent?.team_id}`)}
@@ -140,7 +142,7 @@ export function SeriesSetup() {
             </Button>
             {/* Only before there is a series, so it never replaces one */}
             {example && !(teams.our && teams.opponent) && (
-              <Button size="lg" onClick={tryExample}>
+              <Button variant={leadWithExample ? 'primary' : 'outline'} size="lg" onClick={tryExample}>
                 Try an example series
               </Button>
             )}

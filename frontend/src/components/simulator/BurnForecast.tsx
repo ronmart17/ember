@@ -37,7 +37,7 @@ export function BurnForecast({ plan, bestOf, names }: { plan: SimulateResponse; 
                   </span>
                 </td>
                 <td>
-                  <Bar value={total} kind="estimate" />
+                  <Bar value={total} />
                 </td>
                 <td className="text-right font-semibold">
                   <Tip

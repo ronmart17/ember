@@ -6,7 +6,7 @@ import { Tip } from '@/components/ui/tooltip'
 import { percent, plural } from '@/lib/format'
 import { useTeams } from '@/lib/queries'
 import { isOver, sideOf } from '@/lib/series'
-import { biggestGain, planCost } from '@/lib/plan'
+import { asUsual, biggestGain, planCost } from '@/lib/plan'
 import { useSeries, useSeriesPlan } from '@/lib/use-series'
 import type { SimulateResponse } from '@/lib/types'
 import { Printer } from 'lucide-react'
@@ -105,6 +105,11 @@ export function SeriesSimulator() {
                 played={config.played[g - 1]}
                 plan={data?.games.find((p) => p.game === g)}
                 cost={data ? planCost(data, g) : null}
+                others={asUsual(
+                  data?.games.find((p) => p.game === g)?.items ?? [],
+                  data?.pool_health ?? [],
+                  locks.filter((l) => l.game === g),
+                )}
                 nSims={data?.n_sims}
                 locks={locks.filter((l) => l.game === g)}
                 playerName={playerName}

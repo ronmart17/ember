@@ -25,6 +25,8 @@ export interface SeriesState {
   sides: Record<number, MapSide>
   /** The game being entered in Live: champion by player id */
   draft: Record<string, string>
+  /** Opened with "Try an example series", so Live offers to fill game 1 */
+  example?: boolean
   /** What-if picks and bans */
   locks: LockedAction[]
   /** Coach input, tied to the patch it was written for */
@@ -73,6 +75,19 @@ export function simulateRequest(s: SeriesState, patch: string | undefined): Simu
       .filter((c) => c.patch === patch)
       .map(({ champion, direction, strength }) => ({ champion, direction, strength })),
   }
+}
+
+/** A likely game: everyone, in order, on their likeliest champion nobody else has. */
+export function exampleDraft(players: { player_id: string; predictions: { champion: string }[] }[], burned: string[]) {
+  const taken = new Set(burned)
+  const draft: Record<string, string> = {}
+  for (const { player_id, predictions } of players) {
+    const free = predictions.find((p) => !taken.has(p.champion))
+    if (!free) continue
+    taken.add(free.champion)
+    draft[player_id] = free.champion
+  }
+  return draft
 }
 
 export const SIDE_LABEL: Record<MapSide, string> = { blue: 'Blue side', red: 'Red side' }

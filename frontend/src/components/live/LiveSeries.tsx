@@ -5,13 +5,14 @@ import { ErrorState } from '@/components/common/ErrorState'
 import { PageStatus } from '@/components/common/PageStatus'
 import { Segmented } from '@/components/common/Segmented'
 import { TeamStamp } from '@/components/common/TeamStamp'
-import { PlanItems } from '@/components/simulator/PlanItems'
+import { AsUsual, PlanItems } from '@/components/simulator/PlanItems'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { SketchLines } from '@/components/ui/skeleton'
 import { plural } from '@/lib/format'
+import { asUsual } from '@/lib/plan'
 import { usePredictions, useTeams } from '@/lib/queries'
-import { isOver, nextGame, type PlayedPick, score, SIDE_LABEL, sideOf } from '@/lib/series'
+import { exampleDraft, isOver, nextGame, type PlayedPick, score, SIDE_LABEL, sideOf } from '@/lib/series'
 import { useSeries, useSeriesPlan } from '@/lib/use-series'
 import type { MapSide, PlayerPrediction, TeamKey, TeamSummary } from '@/lib/types'
 import { useReducedMotion } from 'framer-motion'
@@ -47,7 +48,7 @@ export function LiveSeries() {
 }
 
 function Match({ our, opponent }: Record<TeamKey, TeamSummary>) {
-  const { config, burned, setPlayed, setDraft, setSide, clearSeries } = useSeries()
+  const { config, burned, locks, setPlayed, setDraft, setSide, clearSeries } = useSeries()
   const reducedMotion = useReducedMotion()
   const [winner, setWinner] = useState<TeamKey | ''>('')
   /** Strokes drawn so far while the last game is being crossed off, or null */
@@ -81,6 +82,11 @@ function Match({ our, opponent }: Record<TeamKey, TeamSummary>) {
   const failed = [predictions.our, predictions.opponent].find((q) => q.isError)
   const nextPlan = plan.data?.games.find((g) => g.game === game)
 
+  const loaded = lineups.our.length > 0 && lineups.opponent.length > 0
+  const fillExample = () => {
+    setDraft(exampleDraft([...lineups.our, ...lineups.opponent], burned))
+    setWinner('our')
+  }
   const finish = () => {
     if (!winner) return
     setPlayed([...played, { game, ourSide: sideOf(config, game), winner, picks }])
@@ -189,6 +195,11 @@ function Match({ our, opponent }: Record<TeamKey, TeamSummary>) {
               />
             </span>
             <span className="ml-auto flex items-center gap-3">
+              {config.example && played.length === 0 && (
+                <Button disabled={!loaded} onClick={fillExample}>
+                  Fill game {game} with an example
+                </Button>
+              )}
               <span className="text-soft">
                 {missing > 0 ? `${plural(missing, 'champion')} left to enter` : !winner && 'Choose the winner'}
               </span>
@@ -206,10 +217,13 @@ function Match({ our, opponent }: Record<TeamKey, TeamSummary>) {
           {plan.isError ? (
             <ErrorState title="The plan could not be calculated" error={plan.error} onRetry={() => plan.refetch()} />
           ) : nextPlan && !plan.isPlaceholderData ? (
-            <PlanItems
-              items={nextPlan.items}
-              className="mt-1 grid auto-cols-fr grid-flow-col gap-6 border-t border-graphite [&>li]:border-b-0"
-            />
+            <>
+              <PlanItems
+                items={nextPlan.items}
+                className="mt-1 grid auto-cols-fr grid-flow-col gap-6 border-t border-graphite [&>li]:border-b-0"
+              />
+              <AsUsual text={asUsual(nextPlan.items, plan.data!.pool_health, locks.filter((l) => l.game === game))} />
+            </>
           ) : (
             <SketchLines rows={3} />
           )}

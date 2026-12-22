@@ -82,7 +82,7 @@ function Ranking(props: { title: string; verb: string; items: ChampionCount[]; g
                 </Tip>
               </td>
               <td>
-                <Bar value={count / games} kind="count" low={games < LOW_SAMPLE} side={side} />
+                <Bar value={count / games} low={games < LOW_SAMPLE} side={side} />
               </td>
               <td className="w-11 text-right font-medium">
                 <Tip content={`${verb} in ${count} of ${plural(games, 'game')}`}>

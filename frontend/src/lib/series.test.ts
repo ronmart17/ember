@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { burnedIn, isOver, liveLocks, nextGame, type PlayedGame, score, type SeriesState, sideOf, simulateRequest } from './series'
+import { burnedIn, exampleDraft, isOver, liveLocks, nextGame, type PlayedGame, score, type SeriesState, sideOf, simulateRequest } from './series'
 
 const game = (n: number, winner: 'our' | 'opponent', ...champions: string[]): PlayedGame => ({
   game: n,
@@ -55,5 +55,17 @@ describe('series state', () => {
     expect(Object.keys(request.our_sides)).toEqual(['2', '3', '4', '5'])
     expect(request.patch_changes).toEqual([{ champion: 'Gnar', direction: 'buff', strength: 'light' }])
     expect(simulateRequest({ ...state, teamIds: { our: 'a', opponent: null } }, '16.17')).toBeNull()
+  })
+})
+
+describe('example game', () => {
+  const player = (player_id: string, ...champions: string[]) => ({
+    player_id,
+    predictions: champions.map((champion) => ({ champion })),
+  })
+
+  it('gives everyone their likeliest champion that is still free', () => {
+    const players = [player('a', 'Vi', 'Ahri'), player('b', 'Ahri', 'Gnar'), player('c', 'Vi')]
+    expect(exampleDraft(players, ['Vi'])).toEqual({ a: 'Ahri', b: 'Gnar' })
   })
 })

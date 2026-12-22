@@ -14,7 +14,7 @@ export function ScrimPool({ rows, players }: { rows: ScrimPoolRow[]; players: Pl
     <Tip content={games ? `${plural(games, 'game')} ${where}, ${wins} won (${percent(wins / games)})` : `No games ${where}`}>
       <span tabIndex={0} className="flex items-center gap-2">
         <span className="w-20">
-          <Bar value={games / most} kind="count" side={where === 'in scrims' ? 'our' : 'opponent'} />
+          <Bar value={games / most} side={where === 'in scrims' ? 'our' : 'opponent'} />
         </span>
         <span className="font-medium">{games}</span>
         {games > 0 && <span className="text-soft">{wins} won</span>}

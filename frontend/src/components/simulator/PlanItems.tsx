@@ -18,6 +18,11 @@ export function PlanTag({ type }: { type: PlanItem['type'] }) {
   )
 }
 
+/** Who the plan says nothing about, so that a short list does not read as a missing one. */
+export function AsUsual({ text }: { text: string | null }) {
+  return text && <p className="border-t border-rule py-2 text-[13px] leading-[18px] text-soft">{text}</p>
+}
+
 /** What to do with each champion in one game, with the reason in the margin. */
 export function PlanItems({ items, className }: { items: PlanItem[]; className?: string }) {
   return (

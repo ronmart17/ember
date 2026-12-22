@@ -1,4 +1,4 @@
-import type { SimulateResponse, TeamKey } from './types'
+import type { LockedAction, PlanItem, PlayerPoolHealth, SimulateResponse, TeamKey } from './types'
 
 /** Two players this close (in comfort champions) cannot be told apart as the tightest */
 const CLOSE = 0.5
@@ -48,4 +48,20 @@ export function planCost(
   const saved = games.filter((g) => g.game > game).flatMap((g) => g.items.filter((i) => i.type === 'save'))
   if (saved.length === 0) return cost
   return `${cost}: ${list.format(saved.map((i) => i.champion))} ${saved.length === 1 ? 'waits' : 'wait'} for later`
+}
+
+/** Our players with no burn, save or what-if pick in a game, by role. Null when there are none, or no plan. */
+export function asUsual(
+  items: Pick<PlanItem, 'type' | 'player_id'>[],
+  players: Pick<PlayerPoolHealth, 'player_id' | 'role' | 'team'>[],
+  locks: LockedAction[],
+): string | null {
+  if (items.length === 0) return null
+  const named = new Set([
+    ...items.filter((i) => i.type !== 'ban').map((i) => i.player_id),
+    ...locks.filter((l) => l.team === 'our' && l.action === 'pick').map((l) => l.player_id),
+  ])
+  const roles = players.filter((p) => p.team === 'our' && !named.has(p.player_id)).map((p) => p.role)
+  if (roles.length === 0) return null
+  return `Our ${list.format(roles)} ${roles.length === 1 ? 'plays' : 'play'} as usual`
 }

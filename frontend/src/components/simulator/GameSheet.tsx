@@ -5,7 +5,7 @@ import { Tip } from '@/components/ui/tooltip'
 import { type PlayedGame, SIDE_LABEL } from '@/lib/series'
 import type { GamePlan, LockedAction, MapSide, TeamKey } from '@/lib/types'
 import { X } from 'lucide-react'
-import { PlanItems } from './PlanItems'
+import { AsUsual, PlanItems } from './PlanItems'
 
 interface GameSheetProps {
   game: number
@@ -15,6 +15,8 @@ interface GameSheetProps {
   plan: GamePlan | undefined
   /** What the plan gives up in this game, if anything */
   cost: string | null
+  /** Which of our players the plan leaves alone in this game */
+  others: string | null
   nSims: number | undefined
   locks: LockedAction[]
   playerName: (playerId: string) => string
@@ -22,7 +24,7 @@ interface GameSheetProps {
 }
 
 /** One game of the series: what was played, or what to do in it. */
-export function GameSheet({ game, side, names, played, plan, cost, nSims, locks, playerName, onUnlock }: GameSheetProps) {
+export function GameSheet({ game, side, names, played, plan, cost, others, nSims, locks, playerName, onUnlock }: GameSheetProps) {
   return (
     <section
       aria-label={`Game ${game}`}
@@ -75,6 +77,7 @@ export function GameSheet({ game, side, names, played, plan, cost, nSims, locks,
             </Tip>
           )}
           <PlanItems items={plan.items} />
+          <AsUsual text={others} />
         </>
       ) : (
         <SketchLines rows={12} />

@@ -251,3 +251,10 @@ keep GRID data out of the repository.
 - **What the agent produced:** `scripts/dev.sh`; "Try an example series" on Setup; the published figures on the demo's Credibility screen, labelled as measured on GRID data, with a test that compares them with the real backtest; end-to-end tests that run in Edge or Chromium.
 - **What the human decided:** all five points, after reviewing the finished app.
 - **What was tested, and what was not:** `dev.sh` ran on Ubuntu 24.04 from a fresh clone, with demo data and with GRID data, and stopping it left nothing running. It has not been tried on a Mac.
+
+### 2026-12-22 — Last UI refinements
+- **Agent / model:** Claude Code (Sonnet 5.6)
+- **Task given:** six refinements: fill game 1 of the example series in one click, say why the war plan names only some players, lead Setup with the example, whole numbers in pool health with each team's lowest marked, solid bars with hatching only for low samples, and a sturdier Python search in `dev.ps1`.
+- **What the agent produced:** all six, with unit and end-to-end tests for the new behaviour, and new screenshots and GIF.
+- **What the human decided:** all six points. Solid bars replace the hatched estimate bars described in CLAUDE.md.
+- **What the agent found on the way:** its first version of the Python search passed `-3.13` one character at a time, so `py` waited for input for ever. Testing the function against several PATH settings caught it before the commit.

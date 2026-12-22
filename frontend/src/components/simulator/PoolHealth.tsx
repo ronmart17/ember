@@ -21,11 +21,22 @@ export function PoolHealth({ plan, base, bestOf, names }: PoolHealthProps) {
   const deepest = Math.max(1, ...plan.pool_health.map((p) => p.comfort_total))
   const baseOf = new Map(base?.pool_health.map((p) => [p.player_id, p]))
 
+  // Compared as shown: two cells that read the same cannot be told apart
+  const fewest = (team: TeamKey) =>
+    Math.min(
+      ...plan.pool_health
+        .filter((p) => p.team === team && p.comfort_total > 0)
+        .flatMap((p) => p.games.map((g) => Math.round(g.comfort_left))),
+    )
+  const lowest = { our: fewest('our'), opponent: fewest('opponent') }
+
   const cell = (player: PlayerPoolHealth, game: number) => {
     const at = player.games.find((g) => g.game === game)
     if (!at) return null
     const before = baseOf.get(player.player_id)?.games.find((g) => g.game === game)
     const change = before ? Number((at.comfort_left - before.comfort_left).toFixed(1)) : 0
+    const left = Math.round(at.comfort_left)
+    const low = player.comfort_total > 0 && left === lowest[player.team]
     return (
       <Tip
         content={
@@ -44,9 +55,12 @@ export function PoolHealth({ plan, base, bestOf, names }: PoolHealthProps) {
         }
       >
         <div tabIndex={0} className="flex items-center gap-2">
-          <Bar value={at.comfort_left / deepest} kind="estimate" />
+          <Bar value={at.comfort_left / deepest} />
           <span className="shrink-0 text-right font-medium">
-            {at.comfort_left.toFixed(1)}
+            <span className={cn('inline-block min-w-8 border px-1', low ? 'border-graphite bg-desk font-bold' : 'border-transparent')}>
+              ≈{left}
+              {low && <span className="sr-only">, the team's fewest</span>}
+            </span>
             {change !== 0 && (
               <span className="ml-1 font-normal text-ballpoint">
                 {change > 0 ? '+' : '−'}
@@ -65,8 +79,8 @@ export function PoolHealth({ plan, base, bestOf, names }: PoolHealthProps) {
         Pool health
       </h2>
       <p className="text-soft">
-        Comfort champions (3 or more games{plan.scrims_used > 0 && ', scrims included'}) not burned yet when each game starts, if it is played. Bans are not
-        counted.{base && ' Blue figures are the change from your what-ifs.'}
+        Expected comfort picks left when each game starts, if it is played: champions with 3 or more games
+        {plan.scrims_used > 0 && ', scrims included,'} not burned yet. Bans are not counted. Each team's fewest is boxed.{base && ' Blue figures are the change from your what-ifs.'}
       </p>
       <table className="mt-2 w-full table-fixed">
         <colgroup>

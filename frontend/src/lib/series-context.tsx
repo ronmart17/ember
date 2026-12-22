@@ -26,7 +26,7 @@ export function SeriesProvider({ children }: { children: ReactNode }) {
   const setTeam = useCallback(
     (side: Side, teamId: string) =>
       setConfig((c) =>
-        c.teamIds[side] === teamId ? c : { ...c, ...FRESH_SERIES, teamIds: { ...c.teamIds, [side]: teamId } },
+        c.teamIds[side] === teamId ? c : { ...c, ...FRESH_SERIES, example: false, teamIds: { ...c.teamIds, [side]: teamId } },
       ),
     [],
   )
@@ -39,8 +39,8 @@ export function SeriesProvider({ children }: { children: ReactNode }) {
       locks: liveLocks(config),
       teams: { our: find(config.teamIds.our), opponent: find(config.teamIds.opponent) },
       setTeam,
-      startSeries: (our, opponent, bestOf) =>
-        setConfig((c) => ({ ...INITIAL, patchChanges: c.patchChanges, teamIds: { our, opponent }, bestOf })),
+      startExample: (our, opponent, bestOf) =>
+        setConfig((c) => ({ ...INITIAL, patchChanges: c.patchChanges, teamIds: { our, opponent }, bestOf, example: true })),
       setBestOf: (bestOf) => setConfig((c) => ({ ...c, bestOf })),
       setWindow: ({ dateFrom, dateTo }) => setConfig((c) => ({ ...c, dateFrom, dateTo })),
       setExtraBurned: (extraBurned) => setConfig((c) => ({ ...c, extraBurned })),
