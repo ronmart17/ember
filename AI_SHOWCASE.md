@@ -1,25 +1,25 @@
-# AI-Powered Workflow Story — how Ember was built with JetBrains Air
+# How Ember was built with AI agents
 
-> Bonus prize entry for the Cloud9 x JetBrains "Sky's The Limit" Hackathon 2026.
-> This is a running log: every phase adds an entry. Screenshots and short clips live in `docs/ai-showcase/`.
+A log of what the coding agent did in each phase, what a human corrected and which mistakes were found.
 
 ## Setup
 
-| Tool | Role in the project |
+| Tool | Used for |
 |---|---|
-| PyCharm 2026.1 (Pro) | Main IDE: Python data pipeline, model, FastAPI backend, debugger, test runner |
-| WebStorm | React/TypeScript frontend |
-| JetBrains Air (Agent Sessions) | Orchestrating coding agents on scoped tasks, reviewing their diffs next to the code |
-| Claude Agent (in Air) | Main coding agent for each phase |
-| Junie | Second agent for reviews, refactors and test generation |
-| `CLAUDE.md` | Single source of truth that every agent reads first: product, design system, model, data licence rules, phases |
+| PyCharm | The whole project: Python, the React frontend, Git, running and reviewing |
+| JetBrains AI Assistant, with its Claude Agent | Phases 1 and 2, and the start of phase 3, until the AI credits ran out |
+| Claude Code (the author's own Claude subscription), in the PyCharm terminal | The rest of phase 3 and everything after it |
+| `CLAUDE.md` | The spec both agents read first: product, design system, model, data licence rules, phases |
 
-**Working method.** One phase at a time. The agent proposes a plan and the files it will touch, a human reviews and corrects it, the agent implements, then a second agent reviews the diff ("Review with…") before the human accepts. Data licence rules are enforced in `CLAUDE.md` and `.gitignore`, so no agent can commit GRID data.
+**Working method.** One phase at a time. The agent proposes a plan, the human changes or approves it, the agent builds and
+tests, and the human reviews the result before the next phase. The agent wrote nearly all of the code. The human decided
+what to build, rejected what was not good enough and set the rules on data and honesty. `CLAUDE.md` and `.gitignore`
+keep GRID data out of the repository.
 
 ## Log
 
 ### 2026-12-21 — Phase 1: Foundation
-- **Agent / model:** Claude Agent (Opus 4.6, 1M context) via Claude Code
+- **Agent / model:** Claude Agent (Opus 4.6) in JetBrains AI Assistant
 - **Task given:** Build the `ember_data` package (data loading, parsing, caching, synthetic data), champion name mapping, FastAPI backend with Phase 1 endpoints, tests, and `dev.ps1` backend launcher. Refactor the exploration scripts (`analysis/extract_drafts.py`, `analysis/analyze.py`) into a clean package. Respect the GRID draft-order gotcha.
 - **What the agent produced:**
   - `ember_data/` package: `config.py` (paths/constants), `loader.py` (CSV/zst readers, fingerprinting), `drafts.py` (draft extraction with the games[-1] gotcha, deduplication, rollback handling), `pools.py` (player pools, team tendencies with blue/red side, Fearless effect), `champions.py` (GRID-to-Data Dragon name mapping + champion role inference), `cache.py` + `__main__.py` (cache builder with fingerprint-based invalidation), `synthetic.py` (8 fictional teams, 40 players, 60 Fearless-valid Bo3/Bo5 series)
@@ -44,7 +44,7 @@
 - **Time saved / impact:** Agent wrote 17 files (~1,800 lines) in one session, including the tricky draft parsing with the GRID gotcha, Fearless-valid synthetic data generation, and a complete API layer. Manual estimate: 6–10 hours.
 
 ### 2026-12-21 — Phase 2: Model
-- **Agent / model:** Claude Agent (Opus 4.6, 1M context) via Claude Code
+- **Agent / model:** Claude Agent (Opus 4.6) in JetBrains AI Assistant
 - **Task given:** Build champion propensity model with recency weighting + Dirichlet smoothing, tune hyperparameters, draft simulator with official tournament order, vectorized Monte Carlo series simulator (target <3s for 5000 Bo5), Save/Burn/Ban recommendations, and backtest (holdout + walk-forward) with two baselines and 95% bootstrap CIs.
 - **What the agent produced:**
   - `ember_model/propensity.py` — Ember model (recency-weighted + Dirichlet), GlobalPopularity baseline, PlayerMostPlayed baseline, side-aware BanModel
@@ -77,7 +77,7 @@
   - 72 tests pass, ruff clean
 
 ### 2026-12-21 — Phase 2b: Fearless-aware backtest predictions
-- **Agent / model:** Claude Agent (Opus 4.6, 1M context) via Claude Code
+- **Agent / model:** Claude Agent (Opus 4.6) in JetBrains AI Assistant
 - **Task given:** The backtest predictions were not Fearless-aware — late-game hit rates dropped because the model still proposed champions already burned in the series. Add series-aware masking (remove champions picked in earlier games), in-draft masking (also remove earlier bans/picks in the current game's draft), apply to all three models fairly, compare all three modes.
 - **What the agent produced:**
   - `_build_series_burn_map()`: builds `{series_id: {game_id: burned_set}}` from rosters
@@ -104,7 +104,7 @@
 - **Impact:** The model now honestly reflects what it knows given the game state. Series-aware is the new default for all API responses and the simulator.
 
 ### 2026-12-21 — Phase 3: Frontend core
-- **Agent / model:** Claude Agent via Claude Code. Started with Opus 4.6, which ran out of quota halfway through the scouting components; finished in a new session with Opus 5.6, which recovered the approved plan and the human's changes from the first session.
+- **Agent / model:** Started with the Claude Agent (Opus 4.6) in JetBrains AI Assistant, whose credits ran out halfway through the scouting components. Finished in Claude Code (Opus 5.6) in the PyCharm terminal, which recovered the approved plan and the human's changes from the first session.
 - **Task given:** React frontend with Series Setup, Scouting Report and Our Pool on the real API, following the design system in `CLAUDE.md`.
 - **What the agent produced:**
   - `frontend/`: Vite, React, TypeScript, Tailwind v4 tokens, shadcn-style components on Radix, Framer Motion, Recharts. Skeleton, empty and error states on every data view; tooltips with the sample size behind each number
@@ -124,25 +124,25 @@
   - Demo teams reported games as series
 
 ### 2026-12-21 — Phase 3b: "The Scouting Sheet" redesign (approved)
-- **Agent / model:** Claude Agent (Opus 5.6) via Claude Code
+- **Agent / model:** Claude Code (Opus 5.6)
 - **Why:** the human rejected the dark dashboard because it looked like every AI-generated app, and wrote a new design system in `CLAUDE.md` section 6: a printed scouting sheet where burned champions are crossed off in red marker.
 - **What the agent produced:** new visual language on every screen, one ruled table for the lineup instead of five cards, binder tabs, ink-stamp initials, red cross-out, print stylesheet (A4 and Letter), US-format dates. Filled bars are counts, hatched bars are model estimates, sparse dashed bars are samples under 10 games.
 - **What the human corrected or decided:** red only for Fearless burns (a clock now marks "played last series"), baseline named in the accuracy line, low samples labelled, and how much of the probability the five picks cover. Setup and Scouting are reviewed before the rest is polished.
 
 ### 2026-12-21 — Phase 3c: refinements after the design review
-- **Agent / model:** Claude Agent (Opus 5.6) via Claude Code
+- **Agent / model:** Claude Code (Opus 5.6)
 - **What the agent produced:** margin notes built from the player's own games (streaks, side, late-game saves, dropped champions, bans aimed at the player, win-rate contrasts) or from the model's before/after when a champion burns; a head-to-head panel on Setup; bars scaled to each player's top pick; the wordmark underline.
 - **What the human corrected:** the first notes were generic ("X is a regular pick") and had to say something a coach would not already know. A player with nothing unusual now gets no note.
 - **What the agent found on the way:** three Phase 2 faults that no screen shows yet. Burn probabilities add up past 100%, locked picks are ignored by the simulator, and the calibration table compares the wrong two numbers. They are first in line for Phase 4.
 
 ### 2026-12-21 — Patch awareness
-- **Agent / model:** Claude Agent (Opus 5.6) via Claude Code
+- **Agent / model:** Claude Code (Opus 5.6)
 - **What the human asked:** use the unused `patch` column: weigh the current patch more if it helps, show what moved in the meta, and say how recent the data is.
 - **What the agent produced:** an experiment with 7 weights, tuned on series before Mar 1, 2026 and checked on later ones; a "What moved on patch X" table with sample sizes; patch-based margin notes; the patch in the header.
 - **What we learned:** the patch weight did not help (best case −0.02 points where it was chosen, +0.07 after), so it is not in the model. The result is shown on Credibility anyway.
 
 ### 2026-12-21 — Phase 4: Hero screens
-- **Agent / model:** Claude Agent (Opus 5.6) via Claude Code
+- **Agent / model:** Claude Code (Opus 5.6)
 - **Task given:** Series Simulator with what-ifs, Live Series Mode with the red marker, full Model Credibility, and the coach's "Patch changes" panel.
 - **What the agent produced:**
   - A rewritten series simulator: burn chances that never pass 100%, locks that always happen, map side per game, official ban order. The unused single-game simulator (`draft_sim.py`) was removed
@@ -156,12 +156,12 @@
   - Pool health as a share of usual picks came out almost the same for every player. Counting comfort champions shows who is really shallow
 
 ### 2026-12-21 — Phase 4b: final touches
-- **Agent / model:** Claude Agent (Opus 5.6) via Claude Code
+- **Agent / model:** Claude Code (Opus 5.6)
 - **What the human asked:** a margin note for the player whose comfort pool runs out first in each team, where the plan helps most, game sheets of equal height, and a clip of the red marker for the README.
 - **What the agent produced:** the notes, which also say when a second player is close behind; the game with the biggest gain and its sample size, with every game in the tooltip; `frontend/e2e/record-live.mjs`, which plays Live mode in a real browser and writes the GIF, so it can be recorded again after any design change.
 
 ### 2026-12-22 — Phase 5: Scrim ledger
-- **Agent / model:** Claude Agent (Opus 5.6) via Claude Code
+- **Agent / model:** Claude Code (Opus 5.6)
 - **Task given:** a private scrim ledger in Our pool that changes the predictions and the plan, weighted by comfort and unknown to the simulated opponent.
 - **What the agent produced:**
   - Two clicks to add a scrim, with edit, remove and undo; CSV import with a preview that explains each bad row, a template, and an export that can be imported again without repeats
@@ -173,6 +173,21 @@
   - Champions nobody had played on stage were missing from the simulator, and those are the ones a scrim pick is likely to be
   - Scrims rated 1 or 2 do not make a comfort champion: the rating says the player is not there yet
 - **Honesty:** the weight is a guess, labelled as such in the app. The backtest does not include scrims. Screenshots use invented scrims on fictional teams.
+
+### 2026-12-22 — Phase 6: Polish
+- **Agent / model:** Claude Code (Opus 5.6)
+- **Task given:** install from a fresh clone following only the README, a README for judges, a licence check of the whole Git history, a last pass on every screen, and documents with the real numbers.
+- **What the agent produced:** accessibility tests of every screen and of its loading, empty and error states at two sizes; a war plan that prints on landscape paper; clear messages when the match data, Python or Node.js is missing; `docs/ARCHITECTURE.md`, a new README and a new video script.
+- **What the human corrected or decided:**
+  - The scrim ledger's "12% to 13%" did not say what the two figures were
+  - This log credited tools that were never used: JetBrains Air, Junie and WebStorm. The table above is what was really used, and the entries for phases 1 to 3 now name the right one
+- **What the agent found on the way:**
+  - The README never said how to get the code, and its command is blocked by default on a new Windows
+  - A fresh clone used other model settings than the published ones. The tuned values only existed in the author's cache, so a judge would have seen different predictions. They are now the defaults, and a fresh clone measures the same 74.8% and 71.2%
+  - If one request failed at start, the simulator said "Simulating" for ever, with no error and no way to retry
+  - Printed upright, the war plan cut player names down to one letter
+  - Loading and error screens had no title, so a screen reader could not say which screen it was
+  - No GRID data files, identifiers or secrets in any commit
 
 ## Lessons learned
 - Compare models under identical conditions, including in the marketing line: a masked model against an unmasked baseline looks 7 points better than it is.

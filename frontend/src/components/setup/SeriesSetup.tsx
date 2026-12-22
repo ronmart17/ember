@@ -1,5 +1,5 @@
 import { EmptyState } from '@/components/common/EmptyState'
-import { ErrorState } from '@/components/common/ErrorState'
+import { PageStatus } from '@/components/common/PageStatus'
 import { Segmented } from '@/components/common/Segmented'
 import { Button } from '@/components/ui/button'
 import { SketchLines } from '@/components/ui/skeleton'
@@ -23,9 +23,7 @@ export function SeriesSetup() {
   const invalidWindow = Boolean(dateFrom && dateTo && dateFrom > dateTo)
   const ready = teams.our && teams.opponent && !invalidWindow
 
-  if (query.isError) {
-    return <ErrorState title="Teams could not be loaded" error={query.error} onRetry={() => query.refetch()} />
-  }
+  if (query.isError) return <PageStatus title="Plan your next Fearless series" query={query} />
   if (query.data?.teams.length === 0) {
     return (
       <EmptyState

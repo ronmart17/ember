@@ -160,3 +160,9 @@ class TestPlayerMostPlayed:
         p2 = model.predict_proba("p2")
         # p1 plays mostly Ahri, p2 plays mostly Thresh — different distributions
         assert not np.allclose(p1, p2)
+
+
+def test_a_fresh_install_uses_the_published_settings():
+    """The accuracy figures in the README belong to these. Tuning results are only in a local cache."""
+    model = EmberPropensityModel()
+    assert (model.half_life, model.alpha) == (30, 20.0)

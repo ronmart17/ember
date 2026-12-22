@@ -92,10 +92,12 @@ export function useSeries() {
  */
 export function useSeriesPlan() {
   const { config, teams } = useSeries()
-  const { data: info } = useDataInfo()
-  const request = teams.our && teams.opponent ? simulateRequest(config, info?.latest_patch) : null
+  const info = useDataInfo()
+  const request = teams.our && teams.opponent ? simulateRequest(config, info.data?.latest_patch) : null
   const assumes = request !== null && request.locks.length + request.patch_changes.length > 0
   const plan = useSimulation(request)
   const { data: base } = useSimulation(assumes ? { ...request, locks: [], patch_changes: [] } : null)
+  // Without the patch there is nothing to ask for, so its failure is the plan's
+  if (info.isError) return { ...plan, base, isError: true, error: info.error, refetch: info.refetch }
   return { ...plan, base }
 }

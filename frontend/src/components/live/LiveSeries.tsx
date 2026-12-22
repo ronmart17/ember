@@ -2,6 +2,7 @@ import { ChampionIcon } from '@/components/common/ChampionIcon'
 import { CrossOut } from '@/components/common/CrossOut'
 import { EmptyState } from '@/components/common/EmptyState'
 import { ErrorState } from '@/components/common/ErrorState'
+import { PageStatus } from '@/components/common/PageStatus'
 import { Segmented } from '@/components/common/Segmented'
 import { TeamStamp } from '@/components/common/TeamStamp'
 import { PlanItems } from '@/components/simulator/PlanItems'
@@ -32,10 +33,7 @@ export function LiveSeries() {
   const navigate = useNavigate()
   const query = useTeams()
 
-  if (query.isError) {
-    return <ErrorState title="Teams could not be loaded" error={query.error} onRetry={() => query.refetch()} />
-  }
-  if (query.isPending) return <SketchLines rows={24} />
+  if (query.isPending || query.isError) return <PageStatus title="Live series" query={query} />
   if (!teams.our || !teams.opponent) {
     return (
       <EmptyState
@@ -108,17 +106,17 @@ function Match({ our, opponent }: Record<TeamKey, TeamSummary>) {
           </h1>
           <p className="mt-1 text-soft">Best of {config.bestOf}. Kept on this computer only.</p>
         </div>
-        <dl className="flex items-center gap-8">
+        <div role="group" aria-label="Score" className="flex items-center gap-8">
           {(['our', 'opponent'] as const).map((team) => (
             <div key={team} className="flex items-center gap-3">
               <TeamStamp name={names[team]} side={team} />
               <div>
-                <dt className={team === 'our' ? 'font-semibold text-ballpoint' : 'font-semibold'}>{names[team]}</dt>
-                <dd className="name text-2xl leading-7">{plural(wins[team], 'win')}</dd>
+                <p className={team === 'our' ? 'font-semibold text-ballpoint' : 'font-semibold'}>{names[team]}</p>
+                <p className="name text-2xl leading-7">{plural(wins[team], 'win')}</p>
               </div>
             </div>
           ))}
-        </dl>
+        </div>
         <div className="flex items-center justify-end gap-1">
           {last && <Button onClick={undo}>Undo game {last.game}</Button>}
           {burned.length > 0 && <StartOver onConfirm={() => { setStrokes(null); setWinner(''); clearSeries() }} />}

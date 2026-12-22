@@ -60,7 +60,7 @@ export function PoolHealth({ plan, base, bestOf, names }: PoolHealthProps) {
   }
 
   return (
-    <section aria-labelledby="health-heading">
+    <section aria-labelledby="health-heading" className="print:break-before-page">
       <h2 id="health-heading" className="text-2xl leading-8">
         Pool health
       </h2>

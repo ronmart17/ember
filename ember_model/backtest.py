@@ -34,7 +34,7 @@ from typing import Any, Literal
 
 import numpy as np
 
-from ember_data.config import TRAIN_TEST_SPLIT_DATE
+from ember_data.config import DEFAULT_DIRICHLET_ALPHA, DEFAULT_HALF_LIFE_DAYS, TRAIN_TEST_SPLIT_DATE
 from ember_model.propensity import (
     EmberPropensityModel,
     GlobalPopularityBaseline,
@@ -373,8 +373,8 @@ def run_holdout_backtest(
     player_roles: dict[str, str],
     *,
     split_date: str = TRAIN_TEST_SPLIT_DATE,
-    half_life: float = 90,
-    alpha: float = 5.0,
+    half_life: float = DEFAULT_HALF_LIFE_DAYS,
+    alpha: float = DEFAULT_DIRICHLET_ALPHA,
     seed: int = 42,
     modes: list[PredictionMode] | None = None,
 ) -> dict[str, Any]:
@@ -443,8 +443,8 @@ def run_walk_forward_backtest(
     *,
     start_date: str = WALK_FORWARD_START,
     refit_days: int = REFIT_INTERVAL_DAYS,
-    half_life: float = 90,
-    alpha: float = 5.0,
+    half_life: float = DEFAULT_HALF_LIFE_DAYS,
+    alpha: float = DEFAULT_DIRICHLET_ALPHA,
     seed: int = 42,
     modes: list[PredictionMode] | None = None,
 ) -> dict[str, Any]:
@@ -579,8 +579,8 @@ def run_full_backtest(
     drafts: list[dict],
     player_roles: dict[str, str],
     *,
-    half_life: float = 90,
-    alpha: float = 5.0,
+    half_life: float = DEFAULT_HALF_LIFE_DAYS,
+    alpha: float = DEFAULT_DIRICHLET_ALPHA,
     seed: int = 42,
 ) -> dict[str, Any]:
     """Run both holdout and walk-forward backtests with all three modes."""

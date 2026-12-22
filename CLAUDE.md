@@ -1,6 +1,6 @@
 # Ember — Fearless Series War Room
 
-> Master spec for every coding agent working in this repo (Claude Agent, Junie, Codex in JetBrains Air).
+> Master spec for every coding agent working in this repo (Claude Agent in JetBrains AI Assistant, Claude Code).
 > Read this file fully before any task. Follow the phase you are asked to do, stop at its checkpoint, and report.
 
 ## 1. What we are building and why it must win
@@ -15,7 +15,7 @@ Deadline: **12 Jan 2027, 20:00 CET**. Judges include Cloud9's LoL Head Coach, Cl
 **Judging criteria → what we do about each:**
 | Criterion | How Ember answers it |
 |---|---|
-| Technological implementation (JetBrains use) | Built in PyCharm/WebStorm with JetBrains Air + agents; `.idea` shared config, `.air`/`.junie` committed; `AI_SHOWCASE.md` log of agent work |
+| Technological implementation (JetBrains use) | Built in PyCharm with JetBrains AI Assistant (Claude Agent), then Claude Code in its terminal; `.idea` shared config committed; `AI_SHOWCASE.md` log of agent work |
 | Design (complete product, not a PoC) | 5 polished screens, coherent design system, empty/loading/error states, one-command run, demo mode |
 | Potential impact (demonstrated, real audience) | **Backtest panel** with real hit-rates vs baseline on held-out 2026 series; workflow built around a coach's real prep night |
 | Quality of the idea (novel) | Series-level Fearless planning + Monte Carlo simulation + pool-health economics; nobody else simulates whole series |
@@ -69,7 +69,7 @@ ember/
   docs/              # METHODOLOGY.md, ARCHITECTURE.md (+ mermaid), screenshots/
   analysis/          # original exploration scripts
   scripts/           # dev.ps1 (one-command run), build_cache.py
-  AI_SHOWCASE.md     # bonus prize: log of how Air/agents built Ember
+  AI_SHOWCASE.md     # bonus prize: log of how agents built Ember
 ```
 - Python 3.13, type hints everywhere, `ruff` clean, pytest. Pydantic models for every API response.
 - Cache: build once (`python -m ember_data.build_cache`) → parquet/pickle in `~/.ember_cache/`; API loads in < 2 s.
@@ -157,7 +157,7 @@ Must have:
 - README: one-paragraph pitch, GIF of the burning board, features, screenshots, quick start (demo + GRID), architecture diagram, methodology summary with real backtest numbers, JetBrains tools used and what each did, licence, Riot notice.
 - `docs/METHODOLOGY.md` (approach, model, backtest, limitations) — also used for the Devpost write-up.
 - `AI_SHOWCASE.md` — dated log of significant agent sessions: task, agent, what it produced, what the human corrected. Update it at the end of every phase.
-- `.idea` shared project files committed (not `workspace.xml`), `.air` / `.junie` folders committed if present.
+- `.idea` shared project files committed (not `workspace.xml`).
 - MIT LICENSE at root (already there).
 
 ## 8. Phases (stop after each one, summarise, update AI_SHOWCASE.md, wait for OK)

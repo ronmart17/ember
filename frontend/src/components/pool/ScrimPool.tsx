@@ -38,7 +38,7 @@ export function ScrimPool({ rows, players }: { rows: ScrimPoolRow[]; players: Pl
               <br />
               without → with scrims
             </th>
-            <th aria-label="Note" />
+            <th><span className="sr-only">Note</span></th>
           </tr>
         </thead>
         {ids.map((id) => (

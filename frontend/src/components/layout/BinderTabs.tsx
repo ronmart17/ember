@@ -18,7 +18,7 @@ export function BinderTabs() {
   ]
 
   return (
-    <div className="sticky top-0 h-screen w-36 shrink-0 self-start pl-4 print:hidden">
+    <nav aria-label="Main" className="sticky top-0 h-screen w-36 shrink-0 self-start pl-4 print:hidden">
       <p className="name flex h-14 items-center text-2xl font-extrabold">
         <span className="relative">
           Ember
@@ -32,7 +32,7 @@ export function BinderTabs() {
           </svg>
         </span>
       </p>
-      <nav aria-label="Main" className="mt-6 space-y-1.5">
+      <div className="mt-6 space-y-1.5">
         {tabs.map(({ label, to }) => (
           <NavLink
             key={label}
@@ -50,7 +50,7 @@ export function BinderTabs() {
             {label}
           </NavLink>
         ))}
-      </nav>
-    </div>
+      </div>
+    </nav>
   )
 }

@@ -28,7 +28,7 @@ export function ScrimLog({ entries, saving, onEdit, onRemove }: ScrimLogProps) {
             <th className="w-[24%]">Champion</th>
             <th className="w-[12%]">Result</th>
             <th className="w-[14%]">Comfort</th>
-            <th aria-label="Actions" />
+            <th><span className="sr-only">Actions</span></th>
           </tr>
         </thead>
         <tbody>

@@ -1,7 +1,7 @@
 import { EmptyState } from '@/components/common/EmptyState'
 import { ErrorState } from '@/components/common/ErrorState'
+import { PageStatus } from '@/components/common/PageStatus'
 import { Button } from '@/components/ui/button'
-import { SketchLines } from '@/components/ui/skeleton'
 import { Tip } from '@/components/ui/tooltip'
 import { percent, plural } from '@/lib/format'
 import { useTeams } from '@/lib/queries'
@@ -9,6 +9,7 @@ import { isOver, sideOf } from '@/lib/series'
 import { biggestGain, planCost } from '@/lib/plan'
 import { useSeries, useSeriesPlan } from '@/lib/series-context'
 import type { SimulateResponse } from '@/lib/types'
+import { Printer } from 'lucide-react'
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { BurnForecast } from './BurnForecast'
@@ -25,10 +26,7 @@ export function SeriesSimulator() {
   const { data, base, isError, error, refetch, isFetching } = useSeriesPlan()
   const [open, setOpen] = useState(false)
 
-  if (query.isError) {
-    return <ErrorState title="Teams could not be loaded" error={query.error} onRetry={() => query.refetch()} />
-  }
-  if (query.isPending) return <SketchLines rows={24} />
+  if (query.isPending || query.isError) return <PageStatus title="War plan" query={query} />
   if (!teams.our || !teams.opponent) {
     return (
       <EmptyState
@@ -53,7 +51,7 @@ export function SeriesSimulator() {
   const games = Array.from({ length: config.bestOf }, (_, i) => i + 1)
 
   return (
-    <div className="space-y-5">
+    <div className="war-plan space-y-5">
       <header className="flex items-start justify-between gap-6">
         <div className="min-w-0">
           <h1 className="text-[40px] leading-11 font-extrabold">War plan</h1>
@@ -61,9 +59,11 @@ export function SeriesSimulator() {
             <span className="font-semibold text-ballpoint">{names.our}</span> against{' '}
             <span className="font-semibold">{names.opponent}</span>, best of {config.bestOf}.{' '}
             <span className="text-soft" role="status">
-              {isFetching || !data
-                ? 'Simulating the series'
-                : `${data.n_sims.toLocaleString('en-US')} series simulated in ${data.elapsed_s.toFixed(1)} s`}
+              {isError
+                ? 'Not simulated'
+                : isFetching || !data
+                  ? 'Simulating the series'
+                  : `${data.n_sims.toLocaleString('en-US')} series simulated in ${data.elapsed_s.toFixed(1)} s`}
             </span>
           </p>
           {data && data.scrims_used > 0 && (
@@ -73,9 +73,15 @@ export function SeriesSimulator() {
             </p>
           )}
         </div>
-        <Button aria-expanded={open} aria-controls="what-if" onClick={() => setOpen(!open)} disabled={!data}>
-          {open ? 'Close what if' : 'What if'}
-        </Button>
+        <div className="flex gap-2">
+          <Button onClick={() => globalThis.print()} disabled={!data}>
+            <Printer className="size-4" aria-hidden />
+            Print war plan
+          </Button>
+          <Button aria-expanded={open} aria-controls="what-if" onClick={() => setOpen(!open)} disabled={!data}>
+            {open ? 'Close what if' : 'What if'}
+          </Button>
+        </div>
       </header>
 
       {open && data && <WhatIf names={names} players={data.pool_health} />}

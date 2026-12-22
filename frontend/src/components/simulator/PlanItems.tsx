@@ -29,7 +29,7 @@ export function PlanItems({ items, className }: { items: PlanItem[]; className?:
               <ChampionIcon name={item.champion} size={32} />
               <span className="min-w-0 flex-1">
                 <span className="name block truncate text-base leading-[18px]">{item.champion}</span>
-                <span className="mt-0.5 flex items-center justify-between gap-1">
+                <span className="mt-0.5 flex items-center justify-between gap-1 print:flex-wrap">
                   <span className="truncate text-[13px] leading-[18px] text-soft">{item.player_name}</span>
                   <PlanTag type={item.type} />
                 </span>

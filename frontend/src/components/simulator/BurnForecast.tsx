@@ -8,7 +8,7 @@ import type { SimulateResponse, TeamKey } from '@/lib/types'
 export function BurnForecast({ plan, bestOf, names }: { plan: SimulateResponse; bestOf: number; names: Record<TeamKey, string> }) {
   if (plan.burned_before_last.length === 0) return null
   return (
-    <section aria-labelledby="forecast-heading">
+    <section aria-labelledby="forecast-heading" className="keep-together">
       <h2 id="forecast-heading" className="text-2xl leading-8">
         Likeliest gone before game {bestOf}
       </h2>
@@ -20,7 +20,7 @@ export function BurnForecast({ plan, bestOf, names }: { plan: SimulateResponse; 
           <tr className="h-8 border-b-2 border-graphite">
             <th className="w-[24%]">Champion</th>
             <th>Burned by then</th>
-            <th className="w-14" />
+            <th className="w-14"><span className="sr-only">Chance</span></th>
             <th className="w-[23%] truncate pl-4 text-right">By {names.our}</th>
             <th className="w-[23%] truncate pl-4 text-right">By {names.opponent}</th>
           </tr>

@@ -5,11 +5,14 @@ from __future__ import annotations
 import argparse
 import logging
 import pickle
+from pathlib import Path
 
 import pandas as pd
 
 from ember_data.config import (
     BACKTEST_PICKLE,
+    DEFAULT_DIRICHLET_ALPHA,
+    DEFAULT_HALF_LIFE_DAYS,
     DRAFTS_PARQUET,
     GAMES_PARQUET,
     PATCH_WEIGHT_PICKLE,
@@ -30,6 +33,16 @@ def _load_cache():
         pools = pickle.load(f)
     player_roles = {pid: p.get("role", "unknown") for pid, p in pools.items()}
     return games, rosters, drafts, player_roles, pools
+
+
+def _settings(cache: Path) -> tuple[float, float]:
+    """Half-life and smoothing: tuned on this computer, or else the published ones."""
+    path = cache / TUNING_PICKLE
+    if not path.exists():
+        return DEFAULT_HALF_LIFE_DAYS, DEFAULT_DIRICHLET_ALPHA
+    with open(path, "rb") as f:
+        tuning = pickle.load(f)
+    return tuning["best_half_life"], tuning["best_alpha"]
 
 
 def cmd_tune(args):
@@ -57,16 +70,9 @@ def cmd_backtest(args):
 
     games, rosters, drafts, player_roles, _ = _load_cache()
 
-    # Load tuned params if available
     cache = ensure_cache_dir()
-    hl, alpha = 90, 5.0
-    tuning_path = cache / TUNING_PICKLE
-    if tuning_path.exists():
-        with open(tuning_path, "rb") as f:
-            tuning = pickle.load(f)
-        hl = tuning["best_half_life"]
-        alpha = tuning["best_alpha"]
-        print(f"Using tuned params: half_life={hl}, alpha={alpha}")
+    hl, alpha = _settings(cache)
+    print(f"Settings: half_life={hl}, alpha={alpha}")
 
     result = run_full_backtest(
         rosters, games, drafts, player_roles,
@@ -84,11 +90,10 @@ def cmd_patch_weight(args):
 
     games, rosters, drafts, player_roles, _ = _load_cache()
     cache = ensure_cache_dir()
-    with open(cache / TUNING_PICKLE, "rb") as f:
-        tuning = pickle.load(f)
+    hl, alpha = _settings(cache)
     result = run_patch_weight_experiment(
         rosters, games, drafts, player_roles,
-        half_life=tuning["best_half_life"], alpha=tuning["best_alpha"],
+        half_life=hl, alpha=alpha,
     )
     with open(cache / PATCH_WEIGHT_PICKLE, "wb") as f:
         pickle.dump(result, f)
@@ -190,6 +195,7 @@ def main():
     parser.add_argument("--backtest", action="store_true", help="Run holdout + walk-forward backtest")
     parser.add_argument("--patch-weight", action="store_true", help="Test extra weight for the current patch")
     parser.add_argument("--simulate-timing", action="store_true", help="Run simulation timing benchmark")
+    parser.add_argument("--if-missing", action="store_true", help="Skip what already has a saved result")
     parser.add_argument("--all", action="store_true", help="Run everything")
     args = parser.parse_args()
 
@@ -199,6 +205,12 @@ def main():
     if not (args.tune or args.backtest or args.patch_weight or args.simulate_timing):
         parser.print_help()
         return
+
+    if args.if_missing:
+        cache = ensure_cache_dir()
+        args.tune &= not (cache / TUNING_PICKLE).exists()
+        args.backtest &= not (cache / BACKTEST_PICKLE).exists()
+        args.patch_weight &= not (cache / PATCH_WEIGHT_PICKLE).exists()
 
     if args.tune:
         print("\n>>> Running hyperparameter tuning...")

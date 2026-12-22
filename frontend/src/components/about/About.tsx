@@ -11,7 +11,7 @@ export function About() {
       <section>
         <h2 className="text-2xl leading-8">Where the data comes from</h2>
         <ul className="mt-2 list-disc space-y-1 pl-5 text-soft">
-          <li>Match and draft data by GRID, used for the Cloud9 x JetBrains “Sky's The Limit” hackathon.</li>
+          <li>Match and draft data by GRID, provided by Cloud9 for the Cloud9 x JetBrains “Sky's The Limit” hackathon and not included in the repository.</li>
           <li>Champion names, classes and icons from Riot Data Dragon, loaded while you use the app.</li>
           <li>Demo mode uses synthetic matches between fictional teams.</li>
         </ul>
@@ -19,8 +19,8 @@ export function About() {
       <section>
         <h2 className="text-2xl leading-8">How it was built</h2>
         <p className="mt-2 text-soft">
-          With PyCharm, WebStorm and JetBrains Air. The repository's AI_SHOWCASE.md logs what the coding agents did and
-          what a human corrected.
+          In PyCharm, with the Claude Agent of JetBrains AI Assistant for the first phases and Claude Code in the PyCharm
+          terminal after that. The repository's AI_SHOWCASE.md logs what the agent did and what a human corrected.
         </p>
       </section>
       <section>

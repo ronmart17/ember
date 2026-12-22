@@ -10,6 +10,17 @@ from pathlib import Path
 from ember_data.cache import build_cache
 from ember_data.config import STL_DATA_DIR
 
+NO_DATA = """
+The GRID match data is not here:
+  {folder}
+  Missing: {missing}
+
+It is not part of Ember: its licence only lets hackathon participants use it. Either
+  1. put the hackathon's GRID data starter repository in that folder, or
+  2. say where yours is:   $env:STL_DATA_DIR = "C:\\path\\to\\stl-hackathon-2026-grid-starter"
+or try Ember without it:  scripts/dev.ps1 --demo
+"""
+
 
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s  %(message)s")
@@ -20,9 +31,9 @@ def main() -> None:
     args = parser.parse_args()
 
     data_dir = args.data_dir or STL_DATA_DIR
-    if not (data_dir / "lol" / "series.csv").exists():
-        print(f"ERROR: GRID data not found at {data_dir.resolve()}", file=sys.stderr)
-        print("Set STL_DATA_DIR or use --data-dir", file=sys.stderr)
+    missing = [f for f in ("lol/series.csv", "meta/games.csv", "meta/rosters.csv") if not (data_dir / f).exists()]
+    if missing:
+        print(NO_DATA.format(folder=data_dir.resolve(), missing=", ".join(missing)), file=sys.stderr)
         sys.exit(1)
 
     cache_dir = build_cache(data_dir, force=args.force)

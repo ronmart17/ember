@@ -33,6 +33,7 @@ $ProjectRoot = Split-Path -Parent $PSScriptRoot
 $FrontendDir = Join-Path $ProjectRoot "frontend"
 $PythonExe = Join-Path $ProjectRoot ".venv\Scripts\python.exe"
 $Backend = $null
+$Problem = $null
 
 function Assert-LastExit([string]$What) {
     if ($LASTEXITCODE -ne 0) { throw "$What failed (exit code $LASTEXITCODE)" }
@@ -47,14 +48,22 @@ Push-Location $ProjectRoot
 try {
     # --- 1. Dependencies ---
     if (-not (Get-Command node -ErrorAction SilentlyContinue)) {
-        throw "Node.js 20+ is required. Install it from https://nodejs.org and run this again."
+        throw "Node.js 22 or later is required. Install it from https://nodejs.org and run this again."
     }
     if (-not (Test-Path $PythonExe)) {
+        $PythonOk = $false
+        if (Get-Command python -ErrorAction SilentlyContinue) {
+            python -c "import sys; sys.exit(sys.version_info < (3, 13))"
+            $PythonOk = $LASTEXITCODE -eq 0
+        }
+        if (-not $PythonOk) {
+            throw "Python 3.13 or later is required. Install it from https://www.python.org, tick 'Add to PATH' and run this again."
+        }
         Write-Host "[ember] Creating virtual environment..." -ForegroundColor Cyan
         python -m venv (Join-Path $ProjectRoot ".venv")
         Assert-LastExit "Creating the virtual environment"
     }
-    Write-Host "[ember] Installing Python dependencies..." -ForegroundColor Cyan
+    Write-Host "[ember] Installing Python dependencies (about a minute the first time)..." -ForegroundColor Cyan
     & $PythonExe -m pip install -q --disable-pip-version-check -e ".[dev]"
     Assert-LastExit "Installing Python dependencies"
 
@@ -75,7 +84,10 @@ try {
         $buildArgs = @("-m", "ember_data")
         if ($Force) { $buildArgs += "--force" }
         & $PythonExe @buildArgs
-        Assert-LastExit "Building the data cache"
+        Assert-LastExit "Reading the GRID data"
+        Write-Host "[ember] Checking accuracy results (measured once, about half a minute)..." -ForegroundColor Cyan
+        & $PythonExe -m ember_model --backtest --patch-weight --if-missing | Out-Null
+        Assert-LastExit "Measuring accuracy"
     }
 
     # --- 3. Backend ---
@@ -106,10 +118,17 @@ try {
     if (-not $NoBrowser) { $viteArgs += @("--", "--open") }
     & npm.cmd @viteArgs
 }
+catch {
+    $Problem = $_.Exception.Message
+}
 finally {
     if ($Backend -and -not $Backend.HasExited) {
         # uvicorn --reload runs a child process, so stop the whole tree
         & taskkill.exe /PID $Backend.Id /T /F | Out-Null
     }
     Pop-Location
+}
+if ($Problem) {
+    Write-Host "[ember] $Problem" -ForegroundColor Red
+    exit 1
 }

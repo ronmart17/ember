@@ -121,6 +121,13 @@
   @page {
     margin: 11mm;
   }
+  /* One column per game needs the wide side of the paper */
+  @page plan {
+    size: landscape;
+  }
+  .war-plan {
+    page: plan;
+  }
   :root {
     font-size: 14px;
   }

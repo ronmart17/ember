@@ -64,7 +64,7 @@ export function DraftTable({ team, name, players, draft, unavailable, onPick, ch
         <ChampionPicker exclude={unavailable} onSelect={(c) => onPick?.(p.player_id, c)}>
           <button
             type="button"
-            aria-label={`Another champion for ${p.player_name}`}
+            aria-label={`Other champion for ${p.player_name}`}
             className="h-7 px-1.5 text-ballpoint underline underline-offset-2 hover:text-graphite"
           >
             Other

@@ -21,22 +21,21 @@ const describe = (t: TeamSummary) => `${plural(t.series_count, 'series', 'series
 export function TeamSelector({ side, label, teams, value, onChange }: TeamSelectorProps) {
   const [open, setOpen] = useState(false)
   const sorted = useMemo(() => teams.toSorted((a, b) => b.series_count - a.series_count), [teams])
-  const labelId = `${side}-team-label`
 
   return (
     <div>
-      <h2 id={labelId} className="text-base leading-6">
+      <h2 className="text-base leading-6">
         {label}
       </h2>
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger
           id={`${side}-team`}
-          aria-labelledby={`${labelId} ${side}-team`}
           className={cn(
             'flex h-24 w-full items-center gap-5 border-b text-left hover:bg-desk/60',
             side === 'our' ? 'border-ballpoint' : 'border-graphite',
           )}
         >
+          <span className="sr-only">{label}: </span>
           {value ? (
             <>
               <TeamStamp name={value.name} side={side} size="lg" />

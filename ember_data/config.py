@@ -56,8 +56,9 @@ PATCH_WEIGHT_PICKLE = "patch_weight.pkl"
 # ---------------------------------------------------------------------------
 # Model defaults
 # ---------------------------------------------------------------------------
-DEFAULT_HALF_LIFE_DAYS = 90
-DEFAULT_DIRICHLET_ALPHA = 5.0
+# Chosen by `python -m ember_model --tune` on games before Mar 1, 2026. The published accuracy uses them
+DEFAULT_HALF_LIFE_DAYS = 30
+DEFAULT_DIRICHLET_ALPHA = 20.0
 TRAIN_TEST_SPLIT_DATE = "2026-03-01T00:00:00Z"
 
 # Roles (canonical order)

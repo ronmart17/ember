@@ -4,10 +4,10 @@ import { useModelQuality } from '@/lib/queries'
 import { Link } from 'react-router-dom'
 
 export function ModelQualityBadge() {
-  const { data: q, isPending } = useModelQuality()
-  if (isPending) return null
+  const { data: q } = useModelQuality()
+  if (!q) return null
 
-  const measured = q?.available && q.ember_top5 !== null && q.baseline_top5 !== null
+  const measured = q.available && q.ember_top5 !== null && q.baseline_top5 !== null
   return (
     <Tip
       side="bottom"
@@ -20,7 +20,7 @@ export function ModelQualityBadge() {
             {q.start_date && formatDate(q.start_date)}.
           </>
         ) : (
-          'Accuracy is only measured on real matches, so there is no figure for this dataset.'
+          'Accuracy is measured on real matches, and there is no result on this computer. The credibility screen says more.'
         )
       }
     >

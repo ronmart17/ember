@@ -203,7 +203,7 @@ export function ScrimLedger({ team, players }: { team: TeamSummary; players: Pla
                           <ChampionPicker exclude={NONE} onSelect={(champion) => setEntering({ playerId: p.player_id, champion })}>
                             <button
                               type="button"
-                              aria-label={`Another champion for ${p.player_name}`}
+                              aria-label={`Other champion for ${p.player_name}`}
                               className="h-7 px-1.5 text-ballpoint underline underline-offset-2 hover:text-graphite"
                             >
                               Other

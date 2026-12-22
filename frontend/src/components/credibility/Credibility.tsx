@@ -39,7 +39,10 @@ export function Credibility() {
           <ErrorState title="Backtest results could not be loaded" error={backtest.error} onRetry={() => backtest.refetch()} />
         ) : quality && !quality.available ? (
           <p className="border-t border-graphite pt-4">
-            Accuracy is only measured on real matches, so there is no figure for this dataset.
+            {info?.source === 'grid'
+              ? 'Accuracy has not been measured on this computer yet. Run “python -m ember_model --backtest” and start Ember again.'
+              : 'Accuracy is only measured on real matches, so there is no figure for the demo teams.'}{' '}
+            The results on GRID data are in the repository, in docs/METHODOLOGY.md.
           </p>
         ) : backtest.data ? (
           <Results data={backtest.data} />
@@ -105,7 +108,7 @@ function Results({ data }: { data: BacktestResponse }) {
             <tr className="h-8 border-b-2 border-graphite">
               <th className="w-[31%]">Method</th>
               <th>Top-5 hit rate</th>
-              <th className="w-16" />
+              <th className="w-16"><span className="sr-only">Rate</span></th>
               <th className="w-32 text-right">95% interval</th>
               <th className="w-16 text-right">Top 3</th>
               <th className="w-16 text-right">Top 1</th>
@@ -164,11 +167,11 @@ function Results({ data }: { data: BacktestResponse }) {
               <tr className="h-8 border-b-2 border-graphite">
                 <th className="w-24">Game</th>
                 <th>Ember, top 5</th>
-                <th className="w-16" />
+                <th className="w-16"><span className="sr-only">Rate</span></th>
                 <th className="pl-6">
                   Most-played baseline, top 5
                 </th>
-                <th className="w-16" />
+                <th className="w-16"><span className="sr-only">Rate</span></th>
                 <th className="w-32 text-right">Picks</th>
               </tr>
             </thead>

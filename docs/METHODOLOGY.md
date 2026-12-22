@@ -26,7 +26,7 @@ Ember drafts every remaining game 5,000 times in the official ban and pick order
   a game 5".
 - **Locks** always happen, and a locked pick is kept out of earlier games.
 
-A comfort champion is one with 3 or more official games.
+A comfort champion is one with 3 or more official games. Our own scrims can count too, see below.
 
 ## Burn, save and ban
 
@@ -38,7 +38,7 @@ wait: not picked by them earlier, and not banned by them in that game.
 - **Ban:** the opposing players' likeliest picks in that game.
 
 The series is then simulated again with the plan, and the page shows the share of our picks that are comfort champions
-with and without it. That is a result inside the simulation. The plan has not been checked against real series.
+with and without it. When the plan lowers that share in one game to keep champions for later ones, the game says so. That is a result inside the simulation. The plan has not been checked against real series.
 
 ## Patch changes
 
@@ -82,9 +82,15 @@ with the slower 14-day refit, which is the more cautious figure.
 
 ## Limitations
 
-- The settings were tuned on data that overlaps the start of the walk-forward test.
+- The settings were tuned on data that overlaps the start of the walk-forward test. The series since Mar 1, 2026 do not
+  overlap, and give 71.2%.
 - The during-the-draft figure assumes we know which player is picking.
 - Champion roles come from a fixed map.
 - Synergies, counters and teams changing plan mid-series are not modelled.
 - No LPL, MSI, Worlds or solo queue. Scrims are only what the coach enters, and their weight is not validated.
 - The simulated opponent never suspects a hidden pick. A real one may have heard about it.
+
+## Data and attribution
+
+Match data by GRID, provided by Cloud9 for the hackathon and not included in this repository. Champion names, classes and
+icons come from Riot Data Dragon. Nothing is taken from solo queue, betting or scraped sites.

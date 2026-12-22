@@ -1,5 +1,6 @@
 import { EmptyState } from '@/components/common/EmptyState'
 import { ErrorState } from '@/components/common/ErrorState'
+import { PageStatus } from '@/components/common/PageStatus'
 import { TeamStamp } from '@/components/common/TeamStamp'
 import { ScrimLedger } from '@/components/pool/ScrimLedger'
 import { Button } from '@/components/ui/button'
@@ -44,10 +45,7 @@ export function TeamReport(props: TeamReportProps) {
     if (knownId) setTeam(side, knownId)
   }, [knownId, side, setTeam])
 
-  if (query.isError) {
-    return <ErrorState title="Teams could not be loaded" error={query.error} onRetry={() => query.refetch()} />
-  }
-  if (query.isPending) return <SketchLines rows={24} />
+  if (query.isPending || query.isError) return <PageStatus title={props.heading} query={query} />
   if (!team) {
     return <EmptyState {...noTeam} action={{ label: 'Choose teams', onClick: () => navigate('/') }} />
   }
