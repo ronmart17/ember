@@ -2,7 +2,7 @@ import { ChampionIcon } from '@/components/common/ChampionIcon'
 import { ChampionPicker } from '@/components/common/ChampionPicker'
 import { CrossOut } from '@/components/common/CrossOut'
 import { Button } from '@/components/ui/button'
-import { useSeries } from '@/lib/series-context'
+import { useSeries } from '@/lib/use-series'
 import { X } from 'lucide-react'
 
 /** Champions already played this series. Predictions on the page exclude them. */

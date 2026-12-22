@@ -1,6 +1,6 @@
 # Architecture
 
-One Windows command starts two local processes: a Python API and a React app that talks only to it.
+One command (`scripts/dev.ps1` on Windows, `scripts/dev.sh` on macOS and Linux) starts two local processes: a Python API and a React app that talks only to it.
 
 ```mermaid
 flowchart TB

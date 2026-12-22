@@ -1,4 +1,4 @@
-import { useSeries } from '@/lib/series-context'
+import { useSeries } from '@/lib/use-series'
 import { cn } from '@/lib/utils'
 import { NavLink } from 'react-router-dom'
 

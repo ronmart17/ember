@@ -4,6 +4,7 @@ import { Segmented } from '@/components/common/Segmented'
 import { SketchLines } from '@/components/ui/skeleton'
 import { formatDate, percent, plural } from '@/lib/format'
 import { useBacktest, useDataInfo, useModelQuality } from '@/lib/queries'
+import published from '@/lib/published-results.json'
 import { LOW_SAMPLE } from '@/lib/scouting'
 import type { BacktestResponse, DataInfo, Method, PredictionMode } from '@/lib/types'
 import { type ReactNode, useState } from 'react'
@@ -31,19 +32,18 @@ export function Credibility() {
   return (
     <div className="max-w-4xl">
       <h1 className="text-[40px] leading-[48px] font-extrabold">Model credibility</h1>
-      <p className="mt-1 text-base text-soft">How often Ember was right on real series it had not seen.</p>
+      <p className="mt-1 text-base text-soft">
+        {info?.source === 'synthetic'
+          ? 'The demo teams are fictional, so Ember cannot be right or wrong about them. It was tested on real matches instead.'
+          : 'How often Ember was right on real series it had not seen.'}
+      </p>
       <div className="mt-7 space-y-12">
         {isError ? (
           <ErrorState title="Accuracy could not be loaded" error={error} onRetry={() => refetch()} />
         ) : backtest.isError ? (
           <ErrorState title="Backtest results could not be loaded" error={backtest.error} onRetry={() => backtest.refetch()} />
         ) : quality && !quality.available ? (
-          <p className="border-t border-graphite pt-4">
-            {info?.source === 'grid'
-              ? 'Accuracy has not been measured on this computer yet. Run “python -m ember_model --backtest” and start Ember again.'
-              : 'Accuracy is only measured on real matches, so there is no figure for the demo teams.'}{' '}
-            The results on GRID data are in the repository, in docs/METHODOLOGY.md.
-          </p>
+          <Reference demo={info?.source === 'synthetic'} />
         ) : backtest.data ? (
           <Results data={backtest.data} />
         ) : (
@@ -57,6 +57,70 @@ export function Credibility() {
   )
 }
 
+interface HitRate {
+  ember: number
+  baseline: number
+  n: number
+  series: number
+  /** YYYY-MM-DD, or a full timestamp */
+  since: string
+}
+
+/** The published figures, for when this computer has none of its own. */
+function Reference({ demo }: { demo: boolean }) {
+  return (
+    <div className="space-y-3">
+      <p className="text-base">
+        <strong className="font-semibold">Measured on GRID data</strong>, see{' '}
+        <a
+          href="https://github.com/ronmart17/ember/blob/main/docs/METHODOLOGY.md"
+          target="_blank"
+          rel="noreferrer"
+          className="text-ballpoint underline underline-offset-2"
+        >
+          docs/METHODOLOGY.md
+        </a>
+        . {demo ? 'These figures are not about the demo teams.' : 'Not measured on this computer yet.'}
+      </p>
+      <Headline all={published.all} later={published.later} />
+      {!demo && <p className="text-soft">To measure it here, run “python -m ember_model --backtest” and start Ember again.</p>}
+    </div>
+  )
+}
+
+function Headline({ all, later }: { all: HitRate; later: HitRate | null | undefined }) {
+  return (
+    <section aria-labelledby="headline" className="grid grid-cols-[3fr_2fr] border-y border-graphite">
+      <div className="py-4 pr-8">
+        <h2 id="headline" className="text-xl leading-7">
+          The real pick was in Ember's top 5
+        </h2>
+        <p className="name mt-1 text-[72px] leading-[72px] font-extrabold">{percent(all.ember, 1)}</p>
+        <p className="mt-2 text-base">
+          The baseline, each player's most-played champions, gets <strong>{percent(all.baseline, 1)}</strong>.
+        </p>
+        <p className="mt-1 text-soft">
+          During the draft, n={n(all.n)} picks from {all.series} series since {formatDate(all.since)}. Always predicted from
+          earlier games only.
+        </p>
+      </div>
+      {later && (
+        <div className="border-l border-rule-strong py-4 pl-8">
+          <h3 className="text-base leading-7">Same measure, only the latest series</h3>
+          <p className="name mt-1 text-4xl leading-10">{percent(later.ember, 1)}</p>
+          <p className="mt-2">
+            Baseline <strong>{percent(later.baseline, 1)}</strong>.
+          </p>
+          <p className="mt-1 text-soft">
+            A part of the figure on the left: n={n(later.n)} picks from {later.series} series since {formatDate(later.since)}.
+            The model's settings were chosen on games before that date, so these are the cleanest test.
+          </p>
+        </div>
+      )}
+    </section>
+  )
+}
+
 function Results({ data }: { data: BacktestResponse }) {
   const [mode, setMode] = useState<PredictionMode>('in_draft')
   const { results, start_date, total_series, after_tuning: later } = data.walk_forward
@@ -67,36 +131,24 @@ function Results({ data }: { data: BacktestResponse }) {
 
   return (
     <>
-      <section aria-labelledby="headline" className="grid grid-cols-[3fr_2fr] border-y border-graphite">
-        <div className="py-4 pr-8">
-          <h2 id="headline" className="text-xl leading-7">
-            The real pick was in Ember's top 5
-          </h2>
-          <p className="name mt-1 text-[72px] leading-[72px] font-extrabold">{percent(ember.overall.top5, 1)}</p>
-          <p className="mt-2 text-base">
-            The baseline, each player's most-played champions, gets{' '}
-            <strong>{percent(baseline.overall.top5, 1)}</strong>.
-          </p>
-          <p className="mt-1 text-soft">
-            During the draft, n={n(ember.overall.n)} picks from {total_series} series since {formatDate(start_date ?? '')}.
-            Always predicted from earlier games only.
-          </p>
-        </div>
-        {later && (
-          <div className="border-l border-rule-strong py-4 pl-8">
-            <h3 className="text-base leading-7">Same measure, only the latest series</h3>
-            <p className="name mt-1 text-4xl leading-10">{percent(later.results.ember__in_draft.overall.top5, 1)}</p>
-            <p className="mt-2">
-              Baseline <strong>{percent(later.results.player_most_played__in_draft.overall.top5, 1)}</strong>.
-            </p>
-            <p className="mt-1 text-soft">
-              A part of the figure on the left: n={n(later.results.ember__in_draft.overall.n)} picks from {later.series}{' '}
-              series since {formatDate(later.since)}. The model's settings were chosen on games before that date, so these
-              are the cleanest test.
-            </p>
-          </div>
-        )}
-      </section>
+      <Headline
+        all={{
+          ember: ember.overall.top5,
+          baseline: baseline.overall.top5,
+          n: ember.overall.n,
+          series: total_series ?? 0,
+          since: start_date ?? '',
+        }}
+        later={
+          later && {
+            ember: later.results.ember__in_draft.overall.top5,
+            baseline: later.results.player_most_played__in_draft.overall.top5,
+            n: later.results.ember__in_draft.overall.n,
+            series: later.series,
+            since: later.since,
+          }
+        }
+      />
 
       <section aria-labelledby="modes">
         <h2 id="modes" className="text-2xl leading-8">

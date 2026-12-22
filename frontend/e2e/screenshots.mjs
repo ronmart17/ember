@@ -1,6 +1,7 @@
 // Regenerates docs/screenshots/ from a running app: node e2e/screenshots.mjs [baseUrl] [ourTeam] [opponent]
 // In demo mode it takes the scrim shots instead, with invented scrims that it removes afterwards.
 // Real scrims are private: with any in the ledger, nothing is captured.
+import { channel } from './browser.ts'
 import { chromium } from '@playwright/test'
 import { mkdir } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
@@ -70,7 +71,7 @@ const shots = demo ? [
   { name: 'about', path: '/about' },
 ]
 
-const browser = await chromium.launch({ channel: process.env.PLAYWRIGHT_CHANNEL ?? 'msedge' })
+const browser = await chromium.launch({ channel })
 const capture = async ([width, height], shot) => {
   const context = await browser.newContext({ viewport: { width, height } })
   await context.addInitScript(

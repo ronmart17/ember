@@ -4,7 +4,7 @@ import { Segmented } from '@/components/common/Segmented'
 import { Button } from '@/components/ui/button'
 import { SketchLines } from '@/components/ui/skeleton'
 import { useDataInfo, useTeams } from '@/lib/queries'
-import { useSeries } from '@/lib/series-context'
+import { useSeries } from '@/lib/use-series'
 import { useNavigate } from 'react-router-dom'
 import { DateField } from './DateField'
 import { FearlessTable } from './FearlessTable'
@@ -12,8 +12,14 @@ import { HeadToHead } from './HeadToHead'
 import { MetaPulse } from './MetaPulse'
 import { TeamSelector } from './TeamSelector'
 
+/** One per dataset: whichever has both teams is offered */
+const EXAMPLES = [
+  ['Cloud9 Kia', 'Team Liquid Alienware'],
+  ['Phoenix Rising', 'Dire Wolves'],
+]
+
 export function SeriesSetup() {
-  const { config, teams, setTeam, setBestOf, setWindow } = useSeries()
+  const { config, teams, setTeam, startSeries, setBestOf, setWindow } = useSeries()
   const navigate = useNavigate()
   const query = useTeams()
   const { data: info } = useDataInfo()
@@ -22,6 +28,16 @@ export function SeriesSetup() {
   const maxDate = info?.last_game.slice(0, 10)
   const invalidWindow = Boolean(dateFrom && dateTo && dateFrom > dateTo)
   const ready = teams.our && teams.opponent && !invalidWindow
+
+  const example = EXAMPLES.map((names) => names.map((name) => query.data?.teams.find((t) => t.name === name))).find((pair) =>
+    pair.every(Boolean),
+  )
+  const tryExample = () => {
+    const [our, opponent] = example ?? []
+    if (!our || !opponent) return
+    startSeries(our.team_id, opponent.team_id, 5)
+    navigate('/simulator')
+  }
 
   if (query.isError) return <PageStatus title="Plan your next Fearless series" query={query} />
   if (query.data?.teams.length === 0) {
@@ -113,14 +129,22 @@ export function SeriesSetup() {
             </fieldset>
           </div>
 
-          <Button
-            variant="primary"
-            size="lg"
-            disabled={!ready}
-            onClick={() => navigate(`/scout/${teams.opponent?.team_id}`)}
-          >
-            {teams.our && teams.opponent ? 'Build war plan' : 'Choose both teams to build the war plan'}
-          </Button>
+          <div className="flex flex-wrap items-center gap-3">
+            <Button
+              variant="primary"
+              size="lg"
+              disabled={!ready}
+              onClick={() => navigate(`/scout/${teams.opponent?.team_id}`)}
+            >
+              {teams.our && teams.opponent ? 'Build war plan' : 'Choose both teams to build the war plan'}
+            </Button>
+            {/* Only before there is a series, so it never replaces one */}
+            {example && !(teams.our && teams.opponent) && (
+              <Button size="lg" onClick={tryExample}>
+                Try an example series
+              </Button>
+            )}
+          </div>
         </div>
 
         <div className="space-y-6 pl-10">

@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Tip } from '@/components/ui/tooltip'
 import { plural } from '@/lib/format'
 import { useDataInfo } from '@/lib/queries'
-import { useSeries, useSeriesPlan } from '@/lib/series-context'
+import { useSeries, useSeriesPlan } from '@/lib/use-series'
 import type { PatchChange } from '@/lib/types'
 import { X } from 'lucide-react'
 

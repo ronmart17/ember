@@ -3,7 +3,7 @@ import react from '@vitejs/plugin-react'
 import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vite'
 
-// scripts/dev.ps1 sets EMBER_API_PORT when port 8000 is taken.
+// The scripts/dev launchers set EMBER_API_PORT when port 8000 is taken.
 const apiPort = process.env.EMBER_API_PORT ?? '8000'
 const proxy = { '/api': { target: `http://127.0.0.1:${apiPort}`, changeOrigin: true } }
 

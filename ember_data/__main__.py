@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import logging
+import os
 import sys
 from pathlib import Path
 
@@ -17,8 +18,8 @@ The GRID match data is not here:
 
 It is not part of Ember: its licence only lets hackathon participants use it. Either
   1. put the hackathon's GRID data starter repository in that folder, or
-  2. say where yours is:   $env:STL_DATA_DIR = "C:\\path\\to\\stl-hackathon-2026-grid-starter"
-or try Ember without it:  scripts/dev.ps1 --demo
+  2. say where yours is:   {set_folder}
+or try Ember without it:  {script} --demo
 """
 
 
@@ -33,7 +34,17 @@ def main() -> None:
     data_dir = args.data_dir or STL_DATA_DIR
     missing = [f for f in ("lol/series.csv", "meta/games.csv", "meta/rosters.csv") if not (data_dir / f).exists()]
     if missing:
-        print(NO_DATA.format(folder=data_dir.resolve(), missing=", ".join(missing)), file=sys.stderr)
+        windows = os.name == "nt"
+        example = r'$env:STL_DATA_DIR = "C:\path\to\stl-hackathon-2026-grid-starter"'
+        print(
+            NO_DATA.format(
+                folder=data_dir.resolve(),
+                missing=", ".join(missing),
+                set_folder=example if windows else "export STL_DATA_DIR=/path/to/stl-hackathon-2026-grid-starter",
+                script="scripts/dev.ps1" if windows else "scripts/dev.sh",
+            ),
+            file=sys.stderr,
+        )
         sys.exit(1)
 
     cache_dir = build_cache(data_dir, force=args.force)

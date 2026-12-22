@@ -1,4 +1,5 @@
 // Records docs/media/live-cross-off.gif from a running app: node e2e/record-live.mjs [baseUrl] [ourTeam] [opponent]
+import { channel } from './browser.ts'
 import { chromium } from '@playwright/test'
 import gifenc from 'gifenc'
 import { mkdir, writeFile } from 'node:fs/promises'
@@ -15,7 +16,7 @@ const { teams } = await (await fetch(`${base}/api/teams`)).json()
 const id = (name) => teams.find((t) => t.name === name).team_id
 const series = { teamIds: { our: id(our), opponent: id(opponent) }, bestOf: 5 }
 
-const browser = await chromium.launch({ channel: process.env.PLAYWRIGHT_CHANNEL ?? 'msedge' })
+const browser = await chromium.launch({ channel })
 const page = await (await browser.newContext({ viewport: { width, height } })).newPage()
 await page.addInitScript((s) => localStorage.setItem('ember.series', s), JSON.stringify(series))
 await page.goto(`${base}/live`)

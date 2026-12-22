@@ -1,6 +1,51 @@
 # How Ember was built with AI agents
 
-A log of what the coding agent did in each phase, what a human corrected and which mistakes were found.
+## Case study: one person, one spec, two agents
+
+Ember plans League of Legends series under Fearless Draft. One person built it with coding agents that wrote nearly all of the
+code. What made that work was a written spec, a stop after every phase, and a human who said no.
+
+**Tools**
+
+- **PyCharm:** the whole project, Python and React, from running to reviewing.
+- **JetBrains AI Assistant, Claude Agent:** the data layer, the model, its backtest and the start of the frontend.
+- **Claude Code, in the PyCharm terminal:** everything after that.
+- **`CLAUDE.md`:** the spec both agents read first.
+
+**Five moments that mattered**
+
+1. **Picks that belonged to another game.** In the GRID feed, a game's draft arrives *before* the event that starts the
+   game. Read in order, every draft goes to the wrong game. The answer, taking the game from the state inside each event, went
+   into the spec, and the agent built the parser on it: 1,680 of 1,697 drafts are complete.
+2. **A backtest that ignored Fearless.** Accuracy fell from 61% in game 1 to 23% in game 5. In review, the human saw why:
+   the model was still proposing champions already burned. With burned champions removed, for the baselines too, game 5 rose to
+   60%. This became the core of the product.
+3. **"It looks like every AI app."** The first interface was a dark dashboard. The human rejected it and wrote a new
+   concept, The Scouting Sheet: printed paper, where burned champions are crossed off in red marker. The agent rebuilt
+   every screen.
+4. **A good idea that did not work.** Giving more weight to the current patch sounded obvious. The agent tested seven
+   weights. The best one changed accuracy by −0.02 points where it was chosen and +0.07 on later series. It was
+   dropped, and the app shows the result.
+5. **Out of credits halfway.** The AI Assistant credits ran out in the middle of phase 3. Claude Code picked the
+   work up, because the spec was in the repository and the approved plan could be recovered.
+
+**What the human decided**
+
+- What to build, and what not to: no winner predictions, no counter-pick tables.
+- How to test: only on later series, against real baselines, with sample sizes.
+- The design, and that red means only a burned champion.
+- That scrims stay private and unknown to the simulated opponent.
+- What to admit: weak results and untested parts are on screen.
+
+**Result.** During the draft, the real pick is in Ember's top 5 74.8% of the time, against 59.6% for each player's
+most-played champions (8,850 picks).
+
+**What we would repeat.** Write the rules down where every agent reads them. Ask for evidence, not confidence: a late check
+from a fresh clone found that the tuned settings existed only on the author's computer.
+
+---
+
+The full log follows: what the agent did in each phase, what a human corrected and which mistakes were found.
 
 ## Setup
 
@@ -199,3 +244,10 @@ keep GRID data out of the repository.
 - Walk-forward evaluation gives higher hit rates than holdout (13.4% vs 9.9% Top-1) because the model always trains on more data for later series. It's also a more honest evaluation since the holdout only tests on 2026 Spring/Summer data.
 - Short half-life (30 days) won tuning — in competitive LoL, champion pools shift fast between patches. The high alpha (20.0) means heavy role-prior smoothing, which prevents the model from over-concentrating on a player's recent picks.
 - Fearless-aware evaluation is essential: naive backtest inflates difficulty in late games by including impossible picks. Series-aware masking eliminates the artificial Fearless decay (G5 jumps from 22.6% to 60.0%). This was a human-caught insight that the agent wouldn't have flagged on its own.
+
+### 2026-12-22 — Final fixes before submission
+- **Agent / model:** Claude Code (Opus 5.6)
+- **Task given:** start on macOS and Linux too, an example series in one click, the measured accuracy visible in the demo, the case study at the top of this file, and no lint warnings.
+- **What the agent produced:** `scripts/dev.sh`; "Try an example series" on Setup; the published figures on the demo's Credibility screen, labelled as measured on GRID data, with a test that compares them with the real backtest; end-to-end tests that run in Edge or Chromium.
+- **What the human decided:** all five points, after reviewing the finished app.
+- **What was tested, and what was not:** `dev.sh` ran on Ubuntu 24.04 from a fresh clone, with demo data and with GRID data, and stopping it left nothing running. It has not been tried on a Mac.

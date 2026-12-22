@@ -1,7 +1,7 @@
 import { Tip } from '@/components/ui/tooltip'
 import { formatDate, plural } from '@/lib/format'
 import { useDataInfo } from '@/lib/queries'
-import { useSeries } from '@/lib/series-context'
+import { useSeries } from '@/lib/use-series'
 import { cn } from '@/lib/utils'
 
 export function TopBar() {

@@ -26,16 +26,29 @@ against 50.1%. The method, the calibration and what did not work are in [the met
 
 ## Run it in under 2 minutes
 
-You need Windows, [Python 3.13](https://www.python.org) or later, [Node.js 22](https://nodejs.org) or later and Git. In PowerShell:
+You need [Python 3.13](https://www.python.org) or later, [Node.js 22.12](https://nodejs.org) or later and Git.
 
-```powershell
+```text
 git clone https://github.com/ronmart17/ember.git
 cd ember
+```
+
+Then, on **Windows** (PowerShell):
+
+```powershell
 powershell -ExecutionPolicy Bypass -File scripts/dev.ps1 --demo
 ```
 
-This installs everything inside the folder, starts Ember and opens the browser. With nothing cached it took 1 min 44 s on
-our machine; after the first time it takes seconds. Ctrl+C stops it. The demo has fictional teams and needs no other files.
+or on **macOS and Linux**:
+
+```bash
+scripts/dev.sh --demo
+```
+
+This installs everything inside the folder, starts Ember and opens the browser. Choose "Try an example series" to go straight
+to a war plan. With nothing cached it took 1 min 44 s on Windows and 1 min 21 s on Ubuntu, on our machine; after the first
+time it takes seconds. The macOS script is the same as the Linux one but has not been tried on a Mac. Ctrl+C stops Ember.
+The demo has fictional teams and needs no other files.
 
 **With the real matches.** The GRID data is only for hackathon participants, so it is not in this repository. Put the
 hackathon's data starter repository next to `ember` and run the same command without `--demo`:
@@ -46,7 +59,8 @@ some-folder/
   stl-hackathon-2026-grid-starter/     has lol/ and meta/ inside
 ```
 
-If yours is somewhere else, run `$env:STL_DATA_DIR = "C:\path\to\stl-hackathon-2026-grid-starter"` first. The first start
+If yours is somewhere else, say so first: `$env:STL_DATA_DIR = "C:\path\to\it"` on Windows, or
+`export STL_DATA_DIR=/path/to/it` on macOS and Linux. The first start
 reads every match and measures Ember's accuracy on them again, which takes about a minute more. The figures above are
 what it gets.
 
@@ -105,14 +119,19 @@ human corrected and which mistakes were found.
 
 ## Tests
 
+On macOS and Linux, use `.venv/bin/` instead of `.venv/Scripts/`.
+
 ```powershell
 .venv/Scripts/python -m pytest      # needs the GRID data for tests/integration, which is skipped without it
 .venv/Scripts/ruff check backend ember_data ember_model tests
 cd frontend
 npm run lint
 npm test
-npm run test:e2e                    # Microsoft Edge, synthetic data: every flow, plus accessibility on every screen
+npm run test:e2e                    # synthetic data: every flow, plus accessibility on every screen
 ```
+
+The last one uses Microsoft Edge on Windows. Elsewhere it uses Chromium: run `npx playwright install chromium` once (add
+`--with-deps` on Linux). To use Chromium on Windows too, set `PLAYWRIGHT_CHANNEL` to `chromium`.
 
 With the app running on GRID data, `node e2e/screenshots.mjs` (from `frontend/`) regenerates `docs/screenshots/`, and
 `node e2e/record-live.mjs` records the clip above, which shows an example game. On demo data the first one takes the

@@ -5,12 +5,15 @@ These are automatically skipped when STL_DATA_DIR is not available.
 
 from __future__ import annotations
 
+import json
 import os
+import pickle
 from collections import Counter
 from pathlib import Path
 
 import pytest
 
+from ember_data import config
 from ember_data.config import ACTIONS_PER_DRAFT
 from ember_data.loader import load_games, load_rosters, load_teams
 
@@ -83,3 +86,24 @@ class TestGridDraftExtraction:
         c9_ids = {t["team_id"] for t in teams if "Cloud9" in t["name"] and t["title"] == "lol"}
         c9_games = {r["game_id"] for r in rosters if r["team_id"] in c9_ids}
         assert len(c9_games) > 100, f"Cloud9 Kia has {len(c9_games)} games, expected ~142"
+
+
+def test_published_accuracy_is_what_was_measured():
+    """The demo shows the published figures, so they must be the ones the backtest gives."""
+    path = config.CACHE_DIR / config.BACKTEST_PICKLE
+    if not path.exists():
+        pytest.skip("No backtest results on this computer")
+    walk_forward = pickle.loads(path.read_bytes())["walk_forward"]
+    root = Path(__file__).parents[2]
+    published = json.loads((root / "frontend/src/lib/published-results.json").read_text(encoding="utf-8"))
+    later = walk_forward["after_tuning"]
+    for shown, results, series, since in (
+        (published["all"], walk_forward["results"], walk_forward["total_series"], walk_forward["start_date"]),
+        (published["later"], later["results"], later["series"], later["since"]),
+    ):
+        ember = results["ember__in_draft"]["overall"]
+        baseline = results["player_most_played__in_draft"]["overall"]
+        assert shown == {
+            "since": since[:10], "series": series, "n": ember["n"],
+            "ember": round(ember["top5"], 3), "baseline": round(baseline["top5"], 3),
+        }

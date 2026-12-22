@@ -143,10 +143,30 @@ test('reduced motion crosses off at once', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Game 2', level: 1 })).toBeVisible({ timeout: 1000 })
 })
 
+test('one click fills an example series and plans it', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Try an example series' }).click()
+  await expect(page.getByRole('heading', { name: 'War plan', level: 1 })).toBeVisible()
+  await expect(page.getByText('Phoenix Rising vs Dire Wolves, best of 5')).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Game 5', exact: true }).getByText('Ban', { exact: true }).first()).toBeVisible()
+  await expectClean(page)
+
+  // Never offered over a series that is already set
+  await page.getByRole('link', { name: 'Setup' }).click()
+  await expect(page.getByRole('button', { name: 'Build war plan' })).toBeEnabled()
+  await expect(page.getByRole('button', { name: 'Try an example series' })).toHaveCount(0)
+})
+
 test('credibility is reachable from the badge', async ({ page }) => {
   await page.goto('/scout/SYN-T02')
   await page.getByRole('link', { name: 'Model accuracy' }).click()
   await expect(page.getByRole('heading', { name: 'Model credibility' })).toBeVisible()
+  // The demo has no accuracy of its own, so the published one is shown as what it is
+  await expect(page.getByText('Measured on GRID data')).toBeVisible()
+  await expect(page.getByText('These figures are not about the demo teams')).toBeVisible()
+  for (const figure of ['74.8%', '59.6%', '71.2%', '54.6%', /n=8,850 picks from 355 series/, /n=2,980 picks from 108 series/]) {
+    await expect(page.getByRole('region', { name: "The real pick was in Ember's top 5" }).getByText(figure)).toBeVisible()
+  }
   await expectClean(page)
 })
 

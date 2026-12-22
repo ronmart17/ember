@@ -1,6 +1,7 @@
 import { defineConfig } from '@playwright/test'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { channel } from './e2e/browser.ts'
 
 // Tests the production build with synthetic data on its own ports, so a running dev server is left alone.
 const API_PORT = '8123'
@@ -8,8 +9,7 @@ const python = process.platform === 'win32' ? '.venv\\Scripts\\python.exe' : '.v
 
 export default defineConfig({
   testDir: './e2e',
-  // Edge ships with Windows, so there is no browser to download
-  use: { baseURL: 'http://127.0.0.1:5199', channel: process.env.PLAYWRIGHT_CHANNEL ?? 'msedge' },
+  use: { baseURL: 'http://127.0.0.1:5199', channel },
   projects: [
     { name: '1440x900', use: { viewport: { width: 1440, height: 900 } } },
     { name: '1280x800', use: { viewport: { width: 1280, height: 800 } } },

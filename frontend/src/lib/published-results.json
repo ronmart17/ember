@@ -1,0 +1,4 @@
+{
+  "all": { "since": "2025-07-01", "series": 355, "n": 8850, "ember": 0.748, "baseline": 0.596 },
+  "later": { "since": "2026-03-01", "series": 108, "n": 2980, "ember": 0.712, "baseline": 0.546 }
+}
